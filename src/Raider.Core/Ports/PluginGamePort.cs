@@ -14,8 +14,13 @@ public sealed class PluginGamePort : IGamePort
     private readonly JsonSerializerOptions _jsonOptions;
 
     public PluginGamePort(PluginConnection connection, HttpMessageHandler? innerHandler = null)
+        : this(connection.CreateHandler(innerHandler))
     {
-        _httpClient = new HttpClient(connection.CreateHandler(innerHandler))
+    }
+
+    private PluginGamePort(HttpMessageHandler routedHandler)
+    {
+        _httpClient = new HttpClient(routedHandler)
         {
             BaseAddress = PluginConnection.PlaceholderBaseUrl,
             Timeout = TimeSpan.FromSeconds(60)
@@ -25,6 +30,10 @@ public sealed class PluginGamePort : IGamePort
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         };
     }
+
+    /// <summary>A game port that only ever talks to the Instance running as process <paramref name="pid"/>.</summary>
+    public static PluginGamePort ForInstance(PluginConnection connection, int pid, HttpMessageHandler? innerHandler = null) =>
+        new(connection.CreateHandlerFor(pid, innerHandler));
 
     /// <inheritdoc />
     public async Task<GameBuild> GetGameBuildAsync(CancellationToken cancellationToken = default)

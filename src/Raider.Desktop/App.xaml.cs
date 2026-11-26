@@ -44,6 +44,14 @@ public partial class App : Application
                     GameBuild.Unknown,
                     sp.GetRequiredService<ILogger<RunOrchestrator>>()));
                 
+                // A Run talks only to the Instance it was started on
+                services.AddSingleton<Func<int, RunOrchestrator>>(sp => pid => new RunOrchestrator(
+                    PluginGamePort.ForInstance(sp.GetRequiredService<PluginConnection>(), pid),
+                    sp.GetRequiredService<ISnapshotService>(),
+                    sp.GetRequiredService<INotificationService>(),
+                    GameBuild.Unknown,
+                    sp.GetRequiredService<ILogger<RunOrchestrator>>()));
+
                 // ViewModels
                 services.AddSingleton<InstancesAndAccountsViewModel>();
                 

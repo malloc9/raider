@@ -18,7 +18,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
 {
     private readonly IInstanceDetectionService _instanceDetectionService;
     private readonly IAccountStore _accountStore;
-    private readonly RunOrchestrator _runOrchestrator;
+    private readonly Func<int, RunOrchestrator> _orchestratorForInstance;
     private readonly IGameDetectionService _gameDetectionService;
     private readonly PluginConnection _pluginConnection;
     private readonly ILogger<InstancesAndAccountsViewModel> _logger;
@@ -28,7 +28,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
     public InstancesAndAccountsViewModel(
         IInstanceDetectionService instanceDetectionService,
         IAccountStore accountStore,
-        RunOrchestrator runOrchestrator,
+        Func<int, RunOrchestrator> orchestratorForInstance,
         IGameDetectionService gameDetectionService,
         PluginConnection pluginConnection,
         ILogger<InstancesAndAccountsViewModel> logger)
@@ -37,7 +37,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
         _pluginConnection = pluginConnection;
         _instanceDetectionService = instanceDetectionService;
         _accountStore = accountStore;
-        _runOrchestrator = runOrchestrator;
+        _orchestratorForInstance = orchestratorForInstance;
         _logger = logger;
 
         Instances = new ObservableCollection<InstanceViewModel>();
@@ -60,7 +60,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
     public ObservableCollection<string> LogEntries { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RunAllInstancesCommand), nameof(RunAccountCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunAllInstancesCommand))]
     private bool _isRunningAny;
 
     /// <summary>
@@ -137,14 +137,22 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
         try
         {
             var accounts = await _accountStore.LoadAsync();
-            var detectedInstances = await _instanceDetectionService.DetectInstancesAsync(accounts);
+            var detected = await _instanceDetectionService.DetectInstancesAsync(accounts);
+
+            // Whoever is logged in gets an Account, so each Instance runs its own player's Routine
+            var (linkedAccounts, detectedInstances, accountsChanged) = AccountLinker.Link(accounts, detected);
+            if (accountsChanged)
+            {
+                await _accountStore.SaveAsync(linkedAccounts);
+                await LoadAccountsAsync();
+                AddLog("Linked the logged-in player(s) to their Account");
+            }
 
             lock (_instancesLock)
             {
-                // Update existing instances or add new ones
                 var detectedIds = new HashSet<string>(detectedInstances.Select(i => i.Id));
-                
-                // Remove instances that are no longer detected
+
+                // Drop Instances whose game has closed
                 for (int i = Instances.Count - 1; i >= 0; i--)
                 {
                     if (!detectedIds.Contains(Instances[i].Id))
@@ -153,36 +161,32 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
                     }
                 }
 
-                // Update or add instances
                 foreach (var instance in detectedInstances)
                 {
                     var existing = Instances.FirstOrDefault(i => i.Id == instance.Id);
                     if (existing != null)
                     {
-                        existing.RefreshState(instance);
+                        // Keeps its Run state and last results; only who is logged in can change
+                        existing.UpdatePlayer(instance);
                     }
                     else
                     {
-                        var vm = new InstanceViewModel(
+                        Instances.Add(new InstanceViewModel(
                             instance,
-                            _instanceDetectionService,
                             _accountStore,
-                            _runOrchestrator,
-                            OnInstanceRunCompleted);
-                        Instances.Add(vm);
+                            _orchestratorForInstance,
+                            OnInstanceRunCompleted));
                     }
                 }
 
-                // Re-mark duplicates
                 MarkDuplicateInstances();
-
             }
 
-            // Refresh account names outside the lock (it awaits)
-            foreach (var instanceVm in Instances.ToList())
+            foreach (var instanceVm in Instances)
             {
-                await instanceVm.RefreshAccountNameAsync();
+                instanceVm.UpdateAccountName(linkedAccounts);
             }
+            RunAllInstancesCommand.NotifyCanExecuteChanged();
 
             StatusMessage = $"Found {Instances.Count} instance(s)";
             AddLog($"Detected {Instances.Count} game instance(s)");
@@ -208,6 +212,10 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
 
         foreach (var instance in Instances)
         {
+            // A Run in progress keeps going; its state is settled when it ends
+            if (instance.State == InstanceState.Running)
+                continue;
+
             if (instance.AccountId != null && accountCounts.GetValueOrDefault(instance.AccountId, 0) > 1)
             {
                 if (instance.State != InstanceState.Duplicate)
@@ -286,69 +294,6 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
             }
         }, _refreshCts.Token);
     }
-
-    private bool CanRunAccount(AccountItemViewModel? item) => !IsRunningAny;
-
-    /// <summary>
-    /// Runs one Account's ticked Chores in the most recently started game, whichever Account is logged in there.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanRunAccount))]
-    private async Task RunAccountAsync(AccountItemViewModel? item)
-    {
-        if (item == null)
-            return;
-
-        var account = item.ToAccount();
-        if (account.Routine.Chores.Count == 0)
-        {
-            item.Status = "No Chores ticked";
-            return;
-        }
-
-        IsRunningAny = true;
-        item.Status = "Running...";
-        StatusMessage = $"Running {account.Routine.Chores.Count} Chore(s) for {item.DisplayName}...";
-        var logDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Raider", "logs", DateTime.Now.ToString("yyyyMMdd-HHmmss"), item.Id);
-
-        try
-        {
-            var run = await _runOrchestrator.ExecuteRunAsync(account, logDirectory);
-            item.Status = string.Join(Environment.NewLine, run.Results.Select(DescribeResult));
-            StatusMessage = $"{item.DisplayName}: {run.SuccessCount} ok, {run.FailureCount} failed";
-            AddLog(StatusMessage);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Run failed");
-            item.Status = $"Run failed: {ex.Message}";
-            StatusMessage = item.Status;
-        }
-        finally
-        {
-            IsRunningAny = false;
-        }
-    }
-
-    /// <summary>One line per Chore: its outcome, plus the plugin's reason when it had nothing to do.</summary>
-    private static string DescribeResult(ChoreResult result)
-    {
-        if (result.IsFailure)
-            return $"✗ {result.Chore.Name}: {result.ErrorMessage}";
-
-        var outcome = ReadString(result.Data, "outcome");
-        var reason = ReadString(result.Data, "reason");
-        return outcome == "NothingToDo"
-            ? $"– {result.Chore.Name}: nothing to do{(reason != null ? $" ({reason})" : "")}"
-            : $"✓ {result.Chore.Name}: done";
-    }
-
-    private static string? ReadString(object? data, string name) =>
-        data is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Object } json
-        && json.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
-            ? value.GetString()
-            : null;
 
     [RelayCommand]
     private async Task RemoveAccountAsync(AccountItemViewModel? item)

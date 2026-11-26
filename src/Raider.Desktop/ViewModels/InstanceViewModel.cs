@@ -5,42 +5,34 @@ using CommunityToolkit.Mvvm.Input;
 using Raider.Core.Models;
 using Raider.Core.Services;
 using System.IO;
-using System.Collections.ObjectModel;
-using System.Windows;
 using System;
 
 /// <summary>
-/// View model for a detected game Instance.
+/// View model for a detected game Instance. Its Run always uses the Account logged in to this Instance and only
+/// talks to this Instance's own plugin.
 /// </summary>
 public sealed partial class InstanceViewModel : ObservableObject
 {
-    private readonly IInstanceDetectionService _instanceDetectionService;
     private readonly IAccountStore _accountStore;
-    private readonly RunOrchestrator _runOrchestrator;
+    private readonly Func<int, RunOrchestrator> _orchestratorForInstance;
     private readonly Action _onInstanceRunCompleted;
     private CancellationTokenSource? _runCts;
 
     public InstanceViewModel(
         Instance instance,
-        IInstanceDetectionService instanceDetectionService,
         IAccountStore accountStore,
-        RunOrchestrator runOrchestrator,
+        Func<int, RunOrchestrator> orchestratorForInstance,
         Action onInstanceRunCompleted)
     {
-        _instanceDetectionService = instanceDetectionService;
         _accountStore = accountStore;
-        _runOrchestrator = runOrchestrator;
+        _orchestratorForInstance = orchestratorForInstance;
         _onInstanceRunCompleted = onInstanceRunCompleted;
 
         Id = instance.Id;
         ProcessId = instance.ProcessId;
         GamePath = instance.GamePath;
-        AccountId = instance.AccountId;
         State = instance.State;
-        LastRunStartedAt = instance.LastRunStartedAt;
-        LastRunCompletedAt = instance.LastRunCompletedAt;
-        LastRunStatus = instance.LastRunStatus;
-        LastRunMessage = instance.LastRunMessage;
+        UpdatePlayer(instance);
     }
 
     public string Id { get; }
@@ -49,9 +41,23 @@ public sealed partial class InstanceViewModel : ObservableObject
 
     public string GamePath { get; }
 
-    public string? AccountId { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRunNow))]
+    [NotifyCanExecuteChangedFor(nameof(RunNowCommand))]
+    private string? _accountId;
 
     [ObservableProperty]
+    private string? _playerName;
+
+    [ObservableProperty]
+    private string _accountName = "Not logged in";
+
+    [ObservableProperty]
+    private string _subtitle = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StateDisplay), nameof(CanRunNow))]
+    [NotifyCanExecuteChangedFor(nameof(RunNowCommand))]
     private InstanceState _state;
 
     [ObservableProperty]
@@ -66,28 +72,6 @@ public sealed partial class InstanceViewModel : ObservableObject
     [ObservableProperty]
     private string? _lastRunMessage;
 
-    [ObservableProperty]
-    private string _accountName = "Unknown Account";
-
-    public async Task RefreshAccountNameAsync()
-    {
-        if (AccountId == null)
-        {
-            AccountName = "No Account";
-            return;
-        }
-        try
-        {
-            var accounts = await _accountStore.LoadAsync();
-            var account = accounts.FirstOrDefault(a => a.Id == AccountId);
-            AccountName = account?.DisplayName ?? AccountId;
-        }
-        catch
-        {
-            AccountName = AccountId;
-        }
-    }
-
     public string StateDisplay => State switch
     {
         InstanceState.Idle => "Idle",
@@ -99,15 +83,42 @@ public sealed partial class InstanceViewModel : ObservableObject
         _ => State.ToString()
     };
 
-    public bool CanRunNow => State is InstanceState.Idle or InstanceState.Failed or InstanceState.DoneToday;
+    /// <summary>A Run needs a logged-in player, and never two Runs at once on one Instance.</summary>
+    public bool CanRunNow =>
+        AccountId != null && State is InstanceState.Idle or InstanceState.Failed or InstanceState.DoneToday;
+
+    /// <summary>
+    /// Takes who is logged in from a fresh detection. Run state (results, Running) stays as it is: detection
+    /// doesn't know it.
+    /// </summary>
+    public void UpdatePlayer(Instance instance)
+    {
+        AccountId = instance.AccountId;
+        PlayerName = instance.PlayerName;
+        // UpdateAccountName replaces this with the Account's own name once the Accounts are at hand
+        AccountName = instance.AccountId == null
+            ? (instance.GameUserId == null ? "Not logged in" : "Unknown player")
+            : instance.PlayerName ?? "Logged in";
+        Subtitle = instance.GameUserId == null
+            ? $"pid {ProcessId}"
+            : $"pid {ProcessId} · user {instance.GameUserId}";
+    }
+
+    /// <summary>Shows the linked Account's current name (it can be renamed in the Accounts panel).</summary>
+    public void UpdateAccountName(IReadOnlyList<Account> accounts)
+    {
+        if (AccountId != null && accounts.FirstOrDefault(a => a.Id == AccountId) is { } account)
+        {
+            AccountName = account.DisplayName;
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanRunNow))]
     internal async Task RunNowAsync()
     {
         if (AccountId == null)
         {
-            LastRunMessage = "No account associated with this instance";
-            State = InstanceState.Failed;
+            LastRunMessage = "Nobody is logged in to this Instance";
             return;
         }
 
@@ -124,22 +135,28 @@ public sealed partial class InstanceViewModel : ObservableObject
             var account = accounts.FirstOrDefault(a => a.Id == AccountId);
             if (account == null)
             {
-                LastRunMessage = "Account not found";
+                LastRunMessage = "The logged-in player's Account was deleted";
                 State = InstanceState.Failed;
+                return;
+            }
+
+            if (account.Routine.Chores.Count == 0)
+            {
+                LastRunMessage = "No Chores ticked for this Account";
+                State = InstanceState.Idle;
                 return;
             }
 
             var logDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Raider", "logs", "instances", Id, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                "Raider", "logs", "instances", ProcessId.ToString(), DateTime.Now.ToString("yyyyMMdd-HHmmss"));
 
-            var run = await _runOrchestrator.ExecuteRunAsync(account, logDirectory, _runCts.Token);
-            
+            var run = await _orchestratorForInstance(ProcessId).ExecuteRunAsync(account, logDirectory, _runCts.Token);
+
             LastRunCompletedAt = DateTimeOffset.UtcNow;
             LastRunStatus = run.Status;
-            
             State = run.HasFailures ? InstanceState.Failed : InstanceState.DoneToday;
-            LastRunMessage = $"Done: {run.SuccessCount} ok, {run.FailureCount} failed";
+            LastRunMessage = RunSummary.Describe(run);
         }
         catch (OperationCanceledException)
         {
@@ -155,14 +172,5 @@ public sealed partial class InstanceViewModel : ObservableObject
         {
             _onInstanceRunCompleted();
         }
-    }
-
-    public void RefreshState(Instance instance)
-    {
-        State = instance.State;
-        LastRunStartedAt = instance.LastRunStartedAt;
-        LastRunCompletedAt = instance.LastRunCompletedAt;
-        LastRunStatus = instance.LastRunStatus;
-        LastRunMessage = instance.LastRunMessage;
     }
 }

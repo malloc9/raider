@@ -167,11 +167,28 @@ public sealed class PluginServer
 
     private async Task HandleHealthAsync(HttpListenerResponse response)
     {
+        var userId = GameAccess.GetUserId();
+        string? playerName = null;
+        if (userId != null)
+        {
+            try
+            {
+                playerName = await MainThread.RunAsync(GameAccess.GetPlayerName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Could not read the player name: {ex.GetBaseException().Message}");
+            }
+        }
+
         var health = new
         {
-            isInGame = GameAccess.IsInGame(),
+            isInGame = userId != null,
             gameBuild = GameAccess.GetGameBuild(),
-            pluginVersion = PluginInfo.PLUGIN_VERSION
+            pluginVersion = PluginInfo.PLUGIN_VERSION,
+            // Who is logged in to this Instance; Raider keys Accounts by this id
+            userId = userId?.ToString(),
+            playerName
         };
 
         await WriteResponseAsync(response, 200, health);
