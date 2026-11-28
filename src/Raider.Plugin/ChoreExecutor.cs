@@ -24,6 +24,8 @@ internal sealed class ChoreExecutor
             { "ClaimQuests", new ClaimQuestsChoreHandler() },
             { "CollectInbox", new CollectInboxChoreHandler() },
             { "BuyFreeMarketItems", new BuyFreeMarketItemsChoreHandler() },
+            { "ClaimFreeShopOffers", new ClaimFreeShopOffersChoreHandler() },
+            { "BuyMarketShards", new BuyMarketShardsChoreHandler() },
             { "CollectGemMine", new CollectGemMineChoreHandler() },
             { "ClanCheckIn", new ClanCheckInChoreHandler() }
         };

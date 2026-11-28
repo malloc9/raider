@@ -58,6 +58,35 @@ public sealed class PluginConnectionTests : IDisposable
         _inner.Request.Should().BeNull();
     }
 
+    [Fact]
+    public async Task InstanceRequests_GoOnlyToThatInstance_EvenWhenAnotherStartedLater()
+    {
+        new InstanceRegistration(1, 50001, DateTimeOffset.UtcNow.AddHours(-1)).WriteTo(_directory);
+        new InstanceRegistration(2, 50002, DateTimeOffset.UtcNow).WriteTo(_directory);
+        var connection = new PluginConnection(_directory) { Token = "secret" };
+        var client = new HttpClient(connection.CreateHandlerFor(1, _inner)) { BaseAddress = PluginConnection.PlaceholderBaseUrl };
+
+        await client.GetAsync("health");
+
+        _inner.Request!.RequestUri!.Port.Should().Be(50001);
+        _inner.Request.Headers.GetValues("X-Raider-Token").Should().ContainSingle().Which.Should().Be("secret");
+    }
+
+    [Fact]
+    public async Task InstanceRequests_Fail_WhenThatInstanceIsNotRegistered()
+    {
+        new InstanceRegistration(2, 50002, DateTimeOffset.UtcNow).WriteTo(_directory);
+        var client = new HttpClient(new PluginConnection(_directory).CreateHandlerFor(1, _inner))
+        {
+            BaseAddress = PluginConnection.PlaceholderBaseUrl
+        };
+
+        var act = () => client.GetAsync("health");
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        _inner.Request.Should().BeNull();
+    }
+
     private sealed class CapturingHandler : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }

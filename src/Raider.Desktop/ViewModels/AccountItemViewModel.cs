@@ -17,6 +17,7 @@ public sealed partial class AccountItemViewModel : ObservableObject
         _routineChanged = routineChanged;
         Id = account.Id;
         PlariumLogin = account.PlariumLogin;
+        GameUserId = account.GameUserId;
         _displayName = account.DisplayName;
 
         // Show every Chore; the ones in the Account's Routine are ticked, in Routine order first
@@ -33,6 +34,14 @@ public sealed partial class AccountItemViewModel : ObservableObject
 
     public string PlariumLogin { get; }
 
+    /// <summary>Raid's user id of this Account's player, once an Instance has reported them.</summary>
+    public string? GameUserId { get; }
+
+    /// <summary>What tells this Account apart in the list: its game user id, else its Plarium login.</summary>
+    public string Subtitle => GameUserId != null
+        ? $" (user {GameUserId})"
+        : PlariumLogin.Length > 0 ? $" ({PlariumLogin}, not seen in game yet)" : " (not seen in game yet)";
+
     [ObservableProperty]
     private string _displayName;
 
@@ -45,7 +54,8 @@ public sealed partial class AccountItemViewModel : ObservableObject
         Id,
         PlariumLogin,
         DisplayName,
-        new Routine(Chores.Where(c => c.IsEnabled).Select(c => c.Chore).ToList()));
+        new Routine(Chores.Where(c => c.IsEnabled).Select(c => c.Chore).ToList()),
+        GameUserId);
 
     private void OnChoreToggled() => _routineChanged();
 

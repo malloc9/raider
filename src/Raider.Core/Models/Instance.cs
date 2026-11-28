@@ -3,6 +3,9 @@ namespace Raider.Core.Models;
 /// <summary>
 /// Represents a detected running game instance with its associated Account.
 /// </summary>
+/// <param name="GameUserId">Raid's user id of the player logged in to this Instance; null when nobody is logged in
+/// or the plugin can't be reached.</param>
+/// <param name="PlayerName">That player's in-game name, when the plugin could read it.</param>
 public sealed record Instance(
     string Id,
     int ProcessId,
@@ -12,7 +15,9 @@ public sealed record Instance(
     DateTimeOffset? LastRunStartedAt,
     DateTimeOffset? LastRunCompletedAt,
     RunStatus? LastRunStatus,
-    string? LastRunMessage);
+    string? LastRunMessage,
+    string? GameUserId = null,
+    string? PlayerName = null);
 
 /// <summary>
 /// Current state of an Instance.

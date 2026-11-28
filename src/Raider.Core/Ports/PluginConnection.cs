@@ -27,24 +27,47 @@ public sealed class PluginConnection
     public InstanceRegistration? CurrentInstance() =>
         InstanceRegistration.ReadAll(_instancesDirectory).MaxBy(r => r.ProcessStart);
 
+    /// <summary>The registration of the Instance running as process <paramref name="pid"/>, or null when it has none.</summary>
+    public InstanceRegistration? InstanceFor(int pid) =>
+        InstanceRegistration.ReadAll(_instancesDirectory).FirstOrDefault(r => r.Pid == pid);
+
     /// <summary>A handler that sends each request to <see cref="CurrentInstance"/>.</summary>
     public HttpMessageHandler CreateHandler(HttpMessageHandler? innerHandler = null) =>
-        new RoutingHandler(this, innerHandler ?? new HttpClientHandler());
+        new RoutingHandler(
+            this,
+            CurrentInstance,
+            "No running Instance has registered with Raider",
+            innerHandler ?? new HttpClientHandler());
+
+    /// <summary>A handler that sends each request only to the Instance running as process <paramref name="pid"/>.</summary>
+    public HttpMessageHandler CreateHandlerFor(int pid, HttpMessageHandler? innerHandler = null) =>
+        new RoutingHandler(
+            this,
+            () => InstanceFor(pid),
+            $"Instance {pid} has not registered with Raider",
+            innerHandler ?? new HttpClientHandler());
 
     private sealed class RoutingHandler : DelegatingHandler
     {
         private readonly PluginConnection _connection;
+        private readonly Func<InstanceRegistration?> _target;
+        private readonly string _missingMessage;
 
-        public RoutingHandler(PluginConnection connection, HttpMessageHandler innerHandler)
+        public RoutingHandler(
+            PluginConnection connection,
+            Func<InstanceRegistration?> target,
+            string missingMessage,
+            HttpMessageHandler innerHandler)
             : base(innerHandler)
         {
             _connection = connection;
+            _target = target;
+            _missingMessage = missingMessage;
         }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var instance = _connection.CurrentInstance()
-                ?? throw new HttpRequestException("No running Instance has registered with Raider");
+            var instance = _target() ?? throw new HttpRequestException(_missingMessage);
 
             var relative = PlaceholderBaseUrl.MakeRelativeUri(request.RequestUri!);
             request.RequestUri = new Uri(instance.BaseUrl, relative);

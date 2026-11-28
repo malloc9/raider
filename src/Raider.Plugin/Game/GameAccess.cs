@@ -126,6 +126,24 @@ public static class GameAccess
         return appModel == null ? null : Il2CppReflection.Get(appModel, "_userWrapper");
     }
 
+    /// <summary>
+    /// The logged-in player's in-game name, or null while no player is logged in or the name can't be found.
+    /// Read it on the main thread (<see cref="MainThread"/>).
+    /// </summary>
+    public static string? GetPlayerName()
+    {
+        if (GetUserWrapper() is not { } userWrapper)
+        {
+            return null;
+        }
+
+        // UserWrapper.UserGameSettings is a UserGameSettingsWrapperReadOnly; the name is behind GetUserName()
+        var settings = Il2CppReflection.Get(userWrapper, "UserGameSettings");
+        return settings == null
+            ? null
+            : Il2CppReflection.Call(settings, "GetUserName")?.ToString() is { Length: > 0 } name ? name : null;
+    }
+
     private static bool TryInitialize()
     {
         if (_initialized)

@@ -1,113 +1,113 @@
 namespace Raider.Core.Services;
 
 using System.Diagnostics;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Raider.Core.Models;
+using Raider.Core.Ports;
 
 /// <summary>
-/// Detects running Raid: Shadow Legends instances by finding Raid.exe processes.
-/// Each instance is matched to an Account by querying its plugin health endpoint.
+/// Detects running Raid: Shadow Legends instances by finding Raid.exe processes, and asks each one's plugin who is
+/// logged in so the Instance can be matched to its Account.
 /// </summary>
 public sealed class InstanceDetectionService : IInstanceDetectionService
 {
     private const string RaidProcessName = "Raid";
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private readonly PluginConnection _connection;
+    private readonly HttpMessageHandler? _innerHandler;
+
+    public InstanceDetectionService(PluginConnection connection, HttpMessageHandler? innerHandler = null)
+    {
+        _connection = connection;
+        _innerHandler = innerHandler;
+    }
 
     public async Task<IReadOnlyList<Instance>> DetectInstancesAsync(IReadOnlyList<Account> accounts, CancellationToken cancellationToken = default)
     {
-        var processes = Process.GetProcessesByName(RaidProcessName);
         var instances = new List<Instance>();
 
-        foreach (var process in processes)
+        foreach (var process in Process.GetProcessesByName(RaidProcessName))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            try
-            {
-                var instance = await CreateInstanceFromProcessAsync(process, accounts, cancellationToken);
-                if (instance != null)
-                {
-                    instances.Add(instance);
-                }
-            }
-            catch (Exception)
-            {
-                // Ignore processes we can't inspect (access denied, etc.)
-            }
-        }
+            // No main window yet means the game is still starting (or is a helper process)
+            if (process.MainWindowHandle == IntPtr.Zero)
+                continue;
 
-        // Mark duplicates (multiple instances for the same Account)
-        MarkDuplicateInstances(instances);
+            var player = await IdentifyPlayerAsync(process.Id, cancellationToken);
+            var account = player == null
+                ? null
+                : accounts.FirstOrDefault(a => a.GameUserId == player.UserId);
+
+            instances.Add(new Instance(
+                Id: process.Id.ToString(),
+                ProcessId: process.Id,
+                GamePath: TryGetPath(process),
+                AccountId: account?.Id,
+                State: InstanceState.Idle,
+                LastRunStartedAt: null,
+                LastRunCompletedAt: null,
+                LastRunStatus: null,
+                LastRunMessage: null,
+                GameUserId: player?.UserId,
+                PlayerName: player?.PlayerName));
+        }
 
         return instances;
     }
 
-    private async Task<Instance?> CreateInstanceFromProcessAsync(Process process, IReadOnlyList<Account> accounts, CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks the plugin in process <paramref name="pid"/> who is logged in; null when the plugin isn't loaded there,
+    /// can't be reached, or nobody is logged in yet.
+    /// </summary>
+    public async Task<LoggedInPlayer?> IdentifyPlayerAsync(int pid, CancellationToken cancellationToken = default)
     {
-        if (process.MainWindowHandle == IntPtr.Zero)
+        if (_connection.InstanceFor(pid) == null)
             return null;
 
-        string gamePath;
+        // Keep a handler the caller passed in (tests) alive across calls
+        using var client = new HttpClient(_connection.CreateHandlerFor(pid, _innerHandler), disposeHandler: _innerHandler == null)
+        {
+            BaseAddress = PluginConnection.PlaceholderBaseUrl,
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+
         try
         {
-            gamePath = process.MainModule?.FileName ?? string.Empty;
+            var health = await client.GetFromJsonAsync<HealthResponse>("health", JsonOptions, cancellationToken);
+            return health is { IsInGame: true, UserId: { Length: > 0 } userId }
+                ? new LoggedInPlayer(userId, health.PlayerName)
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string TryGetPath(Process process)
+    {
+        try
+        {
+            return process.MainModule?.FileName ?? string.Empty;
         }
         catch
         {
-            // Can't access process info (e.g., elevated process)
-            return null;
+            // An elevated game hides its path; the Instance is still usable through its plugin
+            return string.Empty;
         }
-
-        if (string.IsNullOrEmpty(gamePath))
-            return null;
-
-        // Try to get the plugin health endpoint to find the Account
-        // The plugin runs on a port that we need to discover
-        // For now, we'll use the default port and token from the game's config
-        // In a real implementation, we'd need to read the token from the game's config file
-        var accountId = await TryGetAccountIdFromPluginAsync(process, cancellationToken);
-
-        // Match with known accounts
-        var matchedAccount = accounts.FirstOrDefault(a => string.Equals(a.Id, accountId, StringComparison.OrdinalIgnoreCase));
-
-        return new Instance(
-            Id: Guid.NewGuid().ToString("N")[..12],
-            ProcessId: process.Id,
-            GamePath: gamePath,
-            AccountId: matchedAccount?.Id,
-            State: InstanceState.Idle,
-            LastRunStartedAt: null,
-            LastRunCompletedAt: null,
-            LastRunStatus: null,
-            LastRunMessage: null);
     }
 
-    private async Task<string?> TryGetAccountIdFromPluginAsync(Process process, CancellationToken cancellationToken)
+    private sealed class HealthResponse
     {
-        // TODO: In a real implementation, we would:
-        // 1. Read the plugin config file from the game's BepInEx/config folder to get the token and port
-        // 2. Query the plugin's health endpoint
-        // 3. The health endpoint would need to return the current Plarium login
-        // 4. Match that login to an Account
-        
-        // For now, return null (unknown account)
-        await Task.CompletedTask;
-        return null;
-    }
-
-    private void MarkDuplicateInstances(List<Instance> instances)
-    {
-        var accountCounts = instances
-            .Where(i => i.AccountId != null)
-            .GroupBy(i => i.AccountId!)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        foreach (var instance in instances)
-        {
-            if (instance.AccountId != null && accountCounts.GetValueOrDefault(instance.AccountId, 0) > 1)
-            {
-                // Create a new instance with Duplicate state
-                var index = instances.IndexOf(instance);
-                instances[index] = instance with { State = InstanceState.Duplicate };
-            }
-        }
+        public bool IsInGame { get; set; }
+        public string? UserId { get; set; }
+        public string? PlayerName { get; set; }
     }
 }
+
+/// <summary>The player logged in to an Instance, as its plugin reports them.</summary>
+public sealed record LoggedInPlayer(string UserId, string? PlayerName);

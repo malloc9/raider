@@ -33,6 +33,7 @@ internal sealed class BuyFreeMarketItemsChoreHandler : IChoreHandler
             return ChorePlan.Nothing("NoMarketItems");
         }
 
+        var unlocked = MarketSlots.UnlockedItemIds(market);
         var commands = new List<PlannedCommand>();
         var seen = new List<object>();
         foreach (var item in items)
@@ -40,9 +41,10 @@ internal sealed class BuyFreeMarketItemsChoreHandler : IChoreHandler
             var id = Convert.ToInt32(Get(item, "Id"));
             var type = Get(item, "TypeId")?.ToString();
             var price = Get(item, "Price");
-            var free = IsFree(price);
-            seen.Add(new { itemId = id, type, price = DescribePrice(price), free });
-            if (free)
+            var free = ResourcesPrice.IsFree(price);
+            var locked = !unlocked.Contains(id);
+            seen.Add(new { itemId = id, type, price = ResourcesPrice.Describe(price), free, locked });
+            if (free && !locked)
             {
                 commands.Add(new PlannedCommand(Buy, new object?[] { id }, new { itemId = id, type }, () => RecheckFree(id)));
             }
@@ -62,56 +64,11 @@ internal sealed class BuyFreeMarketItemsChoreHandler : IChoreHandler
             return "the item is no longer in the Market";
         }
 
-        return IsFree(Get(item, "Price")) ? null : "the item is no longer free";
-    }
-
-    /// <summary>The price's non-zero resources, e.g. "Silver=25000", for the report.</summary>
-    private static string DescribePrice(object? price)
-    {
-        if (price == null)
+        if (!MarketSlots.UnlockedItemIds(market!).Contains(itemId))
         {
-            return "none";
+            return "the item is in a locked Market slot";
         }
 
-        try
-        {
-            var parts = Items(Get(price, "RawValues"))
-                .Select(entry => (resource: Get(entry, "Key")?.ToString(), amount: Convert.ToDouble(Get(entry, "Value"))))
-                .Where(p => p.amount != 0)
-                .Select(p => $"{p.resource}={p.amount}");
-            var text = string.Join(", ", parts);
-            return text.Length == 0 ? "zero" : text;
-        }
-        catch (Exception ex)
-        {
-            return $"unreadable ({ex.Message})";
-        }
-    }
-
-    private static bool IsFree(object? price)
-    {
-        // No price at all is unreadable, not free: a game update that moves the price must not make everything free
-        if (price == null)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (!Convert.ToBoolean(Call(price, "IsEmpty"))
-                || Convert.ToDouble(Get(price, "Silver")) != 0
-                || Convert.ToDouble(Get(price, "Gems")) != 0)
-            {
-                return false;
-            }
-
-            // Every resource the price lists must be zero
-            return Items(Get(price, "RawValues")).All(entry => Convert.ToDouble(Get(entry, "Value")) == 0);
-        }
-        catch (Exception ex)
-        {
-            RaiderPlugin.Log.LogWarning($"Could not read a Market price, treating it as not free: {ex.Message}");
-            return false;
-        }
+        return ResourcesPrice.IsFree(Get(item, "Price")) ? null : "the item is no longer free";
     }
 }

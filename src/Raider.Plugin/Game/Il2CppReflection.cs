@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Raider.Plugin.Game;
 
@@ -19,6 +20,7 @@ internal static class Il2CppReflection
 
     private static Type? _il2CppActionType;
     private static MethodInfo? _convertDelegate;
+    private static MethodInfo? _cast;
 
     /// <summary>Reads a property or field, looking through base types.</summary>
     public static object? Get(object target, string name)
@@ -56,7 +58,8 @@ internal static class Il2CppReflection
             {
                 if (method.Name == name && Accepts(method.GetParameters(), args))
                 {
-                    return Unwrap(() => method.Invoke(target, args));
+                    var actual = WithEmptyNullables(method.GetParameters(), args);
+                    return Unwrap(() => method.Invoke(target, actual));
                 }
             }
         }
@@ -78,7 +81,8 @@ internal static class Il2CppReflection
 
             if (Accepts(parameters, args))
             {
-                return Unwrap(() => constructor.Invoke(args))!;
+                var actual = WithEmptyNullables(parameters, args);
+                return Unwrap(() => constructor.Invoke(actual))!;
             }
         }
 
@@ -131,12 +135,25 @@ internal static class Il2CppReflection
 
         var enumerator = Call(collection, "GetEnumerator")
             ?? throw new GameStateException($"{type.Name}.GetEnumerator() returned null");
+
+        // An IEnumerable<T> proxy hands back an IEnumerator<T> proxy, which only declares Current: MoveNext is on
+        // the non-generic IEnumerator, so walk that and cast each item back to T
+        Type? itemType = null;
+        if (enumerator.GetType().GetMethod("MoveNext") == null)
+        {
+            var enumeratorType = enumerator.GetType();
+            itemType = enumeratorType.IsGenericType ? enumeratorType.GetGenericArguments()[0] : null;
+            enumerator = CastTo(enumerator, Type.GetType("Il2CppSystem.Collections.IEnumerator, Il2Cppmscorlib", throwOnError: true)!);
+        }
+
         while (Convert.ToBoolean(Call(enumerator, "MoveNext")))
         {
             var current = Get(enumerator, "Current");
             if (current != null)
             {
-                yield return current;
+                yield return itemType != null && typeof(Il2CppObjectBase).IsAssignableFrom(itemType)
+                    ? CastTo(current, itemType)
+                    : current;
             }
         }
     }
@@ -177,6 +194,36 @@ internal static class Il2CppReflection
 
         return true;
     }
+
+    /// <summary>Views an interop proxy as another IL2CPP type it implements (Il2CppObjectBase.Cast).</summary>
+    private static object CastTo(object proxy, Type type)
+    {
+        _cast ??= typeof(Il2CppObjectBase).GetMethod(nameof(Il2CppObjectBase.Cast))!;
+        return Unwrap(() => _cast.MakeGenericMethod(type).Invoke(proxy, null))
+            ?? throw new GameStateException($"Could not view {proxy.GetType().Name} as {type.Name}");
+    }
+
+    /// <summary>
+    /// A null argument for an Il2CppSystem.Nullable parameter becomes an empty Nullable: interop unboxes the proxy it
+    /// is given and cannot pass a null one.
+    /// </summary>
+    private static object?[] WithEmptyNullables(ParameterInfo[] parameters, object?[] args)
+    {
+        object?[]? copy = null;
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (args[i] == null && IsIl2CppNullable(parameters[i].ParameterType))
+            {
+                copy ??= (object?[])args.Clone();
+                copy[i] = Activator.CreateInstance(parameters[i].ParameterType);
+            }
+        }
+
+        return copy ?? args;
+    }
+
+    private static bool IsIl2CppNullable(Type type) =>
+        type.IsGenericType && type.GetGenericTypeDefinition().FullName == "Il2CppSystem.Nullable`1";
 
     /// <summary>Reflection wraps the game's own exceptions; surface the IL2CPP one.</summary>
     private static object? Unwrap(Func<object?> invoke)

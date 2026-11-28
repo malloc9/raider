@@ -49,9 +49,9 @@
         <!-- Main Content: Instances (left) and Accounts (right) -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="3*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="2*" />
             </Grid.ColumnDefinitions>
 
             <!-- Instances List -->
@@ -74,7 +74,7 @@
                                         <DataTemplate>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding AccountName}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Id}" FontSize="10" Foreground="Gray" />
+                                                <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="Gray" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
@@ -113,10 +113,14 @@
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn Header="Last Run" Width="140">
+                                <GridViewColumn Header="Last Run" Width="300">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding LastRunCompletedAt, Converter={StaticResource DateTimeOffsetToStringConverter}}" FontSize="12" Foreground="Gray" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding LastRunCompletedAt, Converter={StaticResource DateTimeOffsetToStringConverter}}" FontSize="12" Foreground="Gray" />
+                                                <!-- One line per Chore of the last Run -->
+                                                <TextBlock Text="{Binding LastRunMessage}" FontSize="11" Foreground="#444444" TextWrapping="Wrap" />
+                                            </StackPanel>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
@@ -125,7 +129,6 @@
                                         <DataTemplate>
                                             <Button Content="Run now" 
                                                     Command="{Binding RunNowCommand}" 
-                                                    IsEnabled="{Binding CanRunNow}"
                                                     MinWidth="80" Padding="4,2"
                                                     FontSize="12" />
                                         </DataTemplate>
@@ -166,17 +169,11 @@
                                             <Button DockPanel.Dock="Right" Content="Rename"
                                                     Command="{Binding RenameCommand}"
                                                     Padding="8,2" FontSize="12" Margin="0,0,4,0" />
-                                            <Button DockPanel.Dock="Right" Content="Run now"
-                                                    Command="{Binding DataContext.RunAccountCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"
-                                                    Background="#0078D4" Foreground="White" BorderThickness="0"
-                                                    Padding="8,2" FontSize="12" Margin="0,0,4,0" />
+
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock>
                                                     <Run Text="{Binding DisplayName, Mode=OneWay}" FontWeight="SemiBold" />
-                                                    <Run Text=" (" Foreground="Gray" />
-                                                    <Run Text="{Binding PlariumLogin, Mode=OneWay}" Foreground="Gray" />
-                                                    <Run Text=")" Foreground="Gray" />
+                                                    <Run Text="{Binding Subtitle, Mode=OneWay}" Foreground="Gray" />
                                                 </TextBlock>
                                             </StackPanel>
                                         </DockPanel>
@@ -193,9 +190,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <!-- Result of this Account's last Run, one line per Chore -->
-                                        <TextBlock Text="{Binding Status}" Margin="0,4,0,0" FontSize="12"
-                                                   Foreground="#444444" TextWrapping="Wrap" />
+
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>

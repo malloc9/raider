@@ -15,8 +15,11 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// <item>Prizes: <c>HourlyGiftsWrapper._staticData.SessionChestInfos</c>, one SessionChestInfo per account-level band
 /// (<c>MinUserLevel</c>..<c>MaxUserLevel</c>) with <c>UserPrizeByMinutes</c> and <c>PlariumProgramPrizesByMinutes</c>.</item>
 /// </list>
-/// A gift is ready when its minute threshold is at most the server-counted play time and it is not in the received
-/// list. The server count lags the running session, so this never claims early; the game re-checks every claim.
+/// The stored <c>TotalMsInGameToday</c> is only the total at the last server sync (<c>LastMilisecondsUpdateTime</c>),
+/// so it lags the running session: today's play time is the game's own live count,
+/// <c>HourlyGiftsWrapper.PlaytimeTodayMinutes(forPlariumProgram)</c>, or, if that throws, the stored total plus the
+/// time since that sync. A gift is ready when its minute threshold is at most that play time and it is not in the
+/// received list; the game and its server re-check every claim.
 /// <c>TakeSessionChestCmd(minutes)</c> / <c>TakePlariumProgramSessionChestCmd(minutes)</c> take one gift.
 /// </para>
 /// </summary>
@@ -51,26 +54,68 @@ internal sealed class ClaimPlaytimeRewardsChoreHandler : IChoreHandler
             ["level"] = new { sessionChestLevel, accountLevel }
         };
 
-        AddRow("Playtime", TakeRegular, progress, Get(band, "UserPrizeByMinutes"), commands, details);
+        var gifts = GetRequired(userWrapper, "HourlyGiftsWrapper");
+        AddRow("Playtime", TakeRegular, gifts, false, progress, "LastMilisecondsUpdateTime",
+            Get(band, "UserPrizeByMinutes"), commands, details);
         if (Convert.ToBoolean(Get(progress, "HasPlariumProgramChest")) && Get(progress, "PlariumProgramChest") is { } plarium)
         {
-            AddRow("PlariumPlay", TakePlarium, plarium, Get(band, "PlariumProgramPrizesByMinutes"), commands, details);
+            AddRow("PlariumPlay", TakePlarium, gifts, true, plarium, "LastMillisecondsUpdateTime",
+                Get(band, "PlariumProgramPrizesByMinutes"), commands, details);
         }
 
         return commands.Count == 0 ? ChorePlan.Nothing("NoFinishedGifts", details) : new ChorePlan(commands, "", details);
     }
 
+    /// <summary>
+    /// Today's play time in minutes including the running session, and where it came from (for the report).
+    /// </summary>
+    private static (int minutes, string source) LivePlaytimeMinutes(
+        object gifts, bool forPlariumProgram, object row, string lastUpdateMember, int serverMinutes)
+    {
+        try
+        {
+            var live = Convert.ToInt32(Call(gifts, "PlaytimeTodayMinutes", forPlariumProgram));
+            if (live >= serverMinutes)
+            {
+                return (live, "game");
+            }
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogWarning($"PlaytimeTodayMinutes({forPlariumProgram}) failed, counting from the last sync: {ex.Message}");
+        }
+
+        try
+        {
+            // DateTime.Ticks from the interop proxy; the game keeps these times in UTC
+            var lastSync = new DateTime(Convert.ToInt64(Get(GetRequired(row, lastUpdateMember), "Ticks")), DateTimeKind.Utc);
+            var sinceSync = DateTime.UtcNow - lastSync;
+            // A sync time in the future, or one from before today, says nothing about this session
+            if (sinceSync > TimeSpan.Zero && sinceSync < TimeSpan.FromHours(24))
+            {
+                return (serverMinutes + (int)sinceSync.TotalMinutes, "since last sync");
+            }
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogWarning($"Could not read the last playtime sync, using the server total: {ex.Message}");
+        }
+
+        return (serverMinutes, "server total");
+    }
+
     /// <summary>Plans one row of gifts; <paramref name="row"/> has TotalMsInGameToday and PrizeReceivedMinutes.</summary>
     private static void AddRow(
-        string name, string command, object row, object? prizesByMinutes,
-        List<PlannedCommand> commands, Dictionary<string, object?> details)
+        string name, string command, object gifts, bool forPlariumProgram, object row, string lastUpdateMember,
+        object? prizesByMinutes, List<PlannedCommand> commands, Dictionary<string, object?> details)
     {
-        var playtime = (int)(Convert.ToInt64(Get(row, "TotalMsInGameToday")) / 60_000);
+        var serverMinutes = (int)(Convert.ToInt64(Get(row, "TotalMsInGameToday")) / 60_000);
+        var (playtime, source) = LivePlaytimeMinutes(gifts, forPlariumProgram, row, lastUpdateMember, serverMinutes);
         var received = Items(Get(row, "PrizeReceivedMinutes")).Select(Convert.ToInt32).ToHashSet();
         var thresholds = Items(prizesByMinutes).Select(entry => Convert.ToInt32(Get(entry, "Key"))).OrderBy(m => m).ToList();
         var ready = thresholds.Where(minutes => minutes <= playtime && !received.Contains(minutes)).ToList();
 
-        details[name] = new { playtimeTodayMinutes = playtime, thresholds, received, ready };
+        details[name] = new { playtimeTodayMinutes = playtime, playtimeSource = source, serverMinutes, thresholds, received, ready };
         commands.AddRange(ready.Select(minutes =>
             new PlannedCommand(command, new object?[] { minutes }, new { gift = name, minutes })));
     }
