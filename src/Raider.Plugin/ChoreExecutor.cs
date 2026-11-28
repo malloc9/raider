@@ -25,6 +25,7 @@ internal sealed class ChoreExecutor
             { "CollectInbox", new CollectInboxChoreHandler() },
             { "ClaimFreeShopOffers", new ClaimFreeShopOffersChoreHandler() },
             { "BuyMarketShards", new BuyMarketShardsChoreHandler() },
+            { "OpenMysteryShards", new OpenMysteryShardsChoreHandler() },
             { "PlayClassicArena", new PlayClassicArenaChoreHandler() },
             { "PlayTagTeamArena", new PlayTagTeamArenaChoreHandler() },
             { "CollectGemMine", new CollectGemMineChoreHandler() },
