@@ -223,7 +223,43 @@ internal static class Il2CppReflection
     public static object AsRealType(object proxy)
     {
         var type = GameAccess.FindGameType(RealTypeName(proxy));
+        if (type is { IsGenericTypeDefinition: true })
+        {
+            // A generic class (such as HeroesSquadContext<HeroSlotContext>) needs its type arguments to be cast to
+            type = ClosedGenericType(proxy, type);
+        }
+
         return type == null || type.IsInstanceOfType(proxy) ? proxy : CastTo(proxy, type);
+    }
+
+    /// <summary>
+    /// The interop type for a generic object, built from its IL2CPP type name ("Ns.Name&lt;Ns.Arg&gt;", one level of
+    /// arguments); null when an argument's type cannot be found.
+    /// </summary>
+    private static Type? ClosedGenericType(object proxy, Type definition)
+    {
+        if (proxy is not Il2CppObjectBase obj)
+        {
+            return null;
+        }
+
+        var klass = IL2CPP.il2cpp_object_get_class(obj.Pointer);
+        var fullName = System.Runtime.InteropServices.Marshal.PtrToStringAnsi(
+            IL2CPP.il2cpp_type_get_name(IL2CPP.il2cpp_class_get_type(klass))) ?? "";
+        var open = fullName.IndexOf('<');
+        if (open < 0 || !fullName.EndsWith(">"))
+        {
+            return null;
+        }
+
+        var arguments = fullName[(open + 1)..^1].Split(',').Select(a => a.Trim()).ToList();
+        if (arguments.Count != definition.GetGenericArguments().Length || arguments.Any(a => a.Contains('<')))
+        {
+            return null;
+        }
+
+        var types = arguments.Select(a => GameAccess.FindGameType(a.Replace('/', '+'))).ToList();
+        return types.Any(t => t == null) ? null : definition.MakeGenericType(types.ToArray()!);
     }
 
     /// <summary>Views an interop proxy as another IL2CPP type it implements (Il2CppObjectBase.Cast).</summary>

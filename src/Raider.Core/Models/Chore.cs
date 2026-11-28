@@ -20,6 +20,7 @@ public enum ChoreType
     ClaimFreeShopOffers,
     BuyMarketShards,
     PlayClassicArena,
+    PlayTagTeamArena,
     CollectGemMine,
     ClanCheckIn
 }

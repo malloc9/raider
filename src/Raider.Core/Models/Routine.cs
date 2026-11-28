@@ -19,7 +19,8 @@ public sealed record Routine(
         new Chore("buy-market-shards", "Buy Market shards", ChoreType.BuyMarketShards),
         new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
         new Chore("clan-check-in", "Clan check-in", ChoreType.ClanCheckIn),
-        // Last: it takes minutes and keeps Raid busy on the arena screens
+        // Last: they take minutes and keep Raid busy on the arena screens
         new Chore("play-classic-arena", "Play Classic Arena", ChoreType.PlayClassicArena),
+        new Chore("play-tag-team-arena", "Play Tag Team Arena", ChoreType.PlayTagTeamArena),
     });
 }

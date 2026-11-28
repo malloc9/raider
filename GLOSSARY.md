@@ -54,4 +54,7 @@ Take the gems accumulated in the Gem Mine.
 Perform the daily Clan check-in.
 
 **Play Classic Arena**:
-Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last. When every opponent on the list has been fought, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, so Raid has to be on the Classic Arena opponent list and is busy until the Chore ends.
+Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last. When every opponent on the list has been fought, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, opened from wherever Raid is, and Raid is busy until the Chore ends.
+
+**Play Tag Team Arena**:
+Fight each Tag Team Arena opponent not fought yet, on Auto with the last three teams, win or lose, while Tag Team Arena tokens last; but only where at least 2 of the 3 teams have more team power than the enemy team they face (team 1 against team 1, 2 against 2, 3 against 3). Other opponents are skipped. Free refresh only, never a paid one. Real battles, like Play Classic Arena.
