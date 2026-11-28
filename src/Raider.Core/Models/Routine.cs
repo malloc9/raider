@@ -16,6 +16,8 @@ public sealed record Routine(
         new Chore("claim-quests", "Claim quests", ChoreType.ClaimQuests),
         new Chore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
         new Chore("buy-free-market-items", "Buy free Market items", ChoreType.BuyFreeMarketItems),
+        new Chore("claim-free-shop-offers", "Claim free Shop offers", ChoreType.ClaimFreeShopOffers),
+        new Chore("buy-market-shards", "Buy Market shards", ChoreType.BuyMarketShards),
         new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
         new Chore("clan-check-in", "Clan check-in", ChoreType.ClanCheckIn),
     });

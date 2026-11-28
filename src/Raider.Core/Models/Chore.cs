@@ -18,6 +18,8 @@ public enum ChoreType
     ClaimQuests,
     CollectInbox,
     BuyFreeMarketItems,
+    ClaimFreeShopOffers,
+    BuyMarketShards,
     CollectGemMine,
     ClanCheckIn
 }
