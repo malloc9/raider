@@ -17,9 +17,9 @@ public enum ChoreType
     ClaimPlaytimeRewards,
     ClaimQuests,
     CollectInbox,
-    BuyFreeMarketItems,
     ClaimFreeShopOffers,
     BuyMarketShards,
+    PlayClassicArena,
     CollectGemMine,
     ClanCheckIn
 }

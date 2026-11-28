@@ -24,7 +24,7 @@ public sealed class JsonAccountStore : IAccountStore
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new RoutineConverter(), new JsonStringEnumConverter() }
     };
 
     private readonly string _filePath;
@@ -68,5 +68,43 @@ public sealed class JsonAccountStore : IAccountStore
     private sealed class SettingsFile
     {
         public List<Account> Accounts { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Reads a saved Routine, leaving out any Chore whose type Raider no longer has, so removing a Chore never makes
+    /// the saved Accounts unreadable; the Routine is written back without it on the next save.
+    /// </summary>
+    private sealed class RoutineConverter : JsonConverter<Routine>
+    {
+        public override Routine Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var saved = JsonSerializer.Deserialize<SavedRoutine>(ref reader, options);
+            var chores = (saved?.Chores ?? new List<SavedChore>())
+                .Where(c => Enum.TryParse<ChoreType>(c.Type, ignoreCase: false, out var type) && Enum.IsDefined(type))
+                .Select(c => new Chore(c.Id, c.Name, Enum.Parse<ChoreType>(c.Type!)))
+                .ToList();
+            return new Routine(chores);
+        }
+
+        public override void Write(Utf8JsonWriter writer, Routine value, JsonSerializerOptions options)
+        {
+            var saved = new SavedRoutine
+            {
+                Chores = value.Chores.Select(c => new SavedChore { Id = c.Id, Name = c.Name, Type = c.Type.ToString() }).ToList()
+            };
+            JsonSerializer.Serialize(writer, saved, options);
+        }
+
+        private sealed class SavedRoutine
+        {
+            public List<SavedChore> Chores { get; set; } = new();
+        }
+
+        private sealed class SavedChore
+        {
+            public string Id { get; set; } = string.Empty;
+            public string Name { get; set; } = string.Empty;
+            public string? Type { get; set; }
+        }
     }
 }

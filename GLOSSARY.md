@@ -40,9 +40,6 @@ _Avoid_: Daily quests
 **Collect inbox**:
 Take every inbox item that needs no choice; choice packs are left alone.
 
-**Buy free Market items**:
-Take Market items whose price is zero; nothing that costs silver or gems.
-
 **Claim free Shop offers**:
 Take Shop offers that cost nothing; nothing priced in real money, gems or silver. The Shop sells gems and packs; it is not the Market.
 _Avoid_: Bank (the game's own name for the Shop), free packs
@@ -55,3 +52,6 @@ Take the gems accumulated in the Gem Mine.
 
 **Clan check-in**:
 Perform the daily Clan check-in.
+
+**Play Classic Arena**:
+Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last. When every opponent on the list has been fought, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, so Raid has to be on the Classic Arena opponent list and is busy until the Chore ends.

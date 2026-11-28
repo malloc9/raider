@@ -195,8 +195,39 @@ internal static class Il2CppReflection
         return true;
     }
 
+    /// <summary>
+    /// The object's real IL2CPP class, "Namespace.Name" (nested classes as "Outer+Inner"), read from its native
+    /// pointer: a proxy typed as an interface or base class does not show it.
+    /// </summary>
+    public static string RealTypeName(object proxy)
+    {
+        if (proxy is not Il2CppObjectBase obj || obj.Pointer == IntPtr.Zero)
+        {
+            return proxy.GetType().FullName ?? "?";
+        }
+
+        var klass = IL2CPP.il2cpp_object_get_class(obj.Pointer);
+        var name = System.Runtime.InteropServices.Marshal.PtrToStringAnsi(IL2CPP.il2cpp_class_get_name(klass)) ?? "?";
+        for (var outer = IL2CPP.il2cpp_class_get_declaring_type(klass); outer != IntPtr.Zero;
+             outer = IL2CPP.il2cpp_class_get_declaring_type(outer))
+        {
+            klass = outer;
+            name = $"{System.Runtime.InteropServices.Marshal.PtrToStringAnsi(IL2CPP.il2cpp_class_get_name(outer))}+{name}";
+        }
+
+        var ns = System.Runtime.InteropServices.Marshal.PtrToStringAnsi(IL2CPP.il2cpp_class_get_namespace(klass));
+        return string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}";
+    }
+
+    /// <summary>The proxy cast to its real class's interop type, so that class's own members can be used.</summary>
+    public static object AsRealType(object proxy)
+    {
+        var type = GameAccess.FindGameType(RealTypeName(proxy));
+        return type == null || type.IsInstanceOfType(proxy) ? proxy : CastTo(proxy, type);
+    }
+
     /// <summary>Views an interop proxy as another IL2CPP type it implements (Il2CppObjectBase.Cast).</summary>
-    private static object CastTo(object proxy, Type type)
+    public static object CastTo(object proxy, Type type)
     {
         _cast ??= typeof(Il2CppObjectBase).GetMethod(nameof(Il2CppObjectBase.Cast))!;
         return Unwrap(() => _cast.MakeGenericMethod(type).Invoke(proxy, null))
