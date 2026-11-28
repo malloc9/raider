@@ -40,9 +40,6 @@ _Avoid_: Daily quests
 **Collect inbox**:
 Take every inbox item that needs no choice; choice packs are left alone.
 
-**Buy free Market items**:
-Take Market items whose price is zero; nothing that costs silver or gems.
-
 **Claim free Shop offers**:
 Take Shop offers that cost nothing; nothing priced in real money, gems or silver. The Shop sells gems and packs; it is not the Market.
 _Avoid_: Bank (the game's own name for the Shop), free packs

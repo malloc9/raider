@@ -44,6 +44,36 @@ public sealed class JsonAccountStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Load_RoutineWithAChoreRaiderNoLongerHas_DropsThatChoreAndKeepsTheRest()
+    {
+        Directory.CreateDirectory(_directory);
+        await File.WriteAllTextAsync(_filePath, """
+            {
+              "accounts": [
+                {
+                  "id": "alice",
+                  "plariumLogin": "",
+                  "displayName": "Alice",
+                  "routine": {
+                    "chores": [
+                      { "id": "claim-quests", "name": "Claim quests", "type": "ClaimQuests" },
+                      { "id": "buy-free-market-items", "name": "Buy free Market items", "type": "BuyFreeMarketItems" },
+                      { "id": "clan-check-in", "name": "Clan check-in", "type": "ClanCheckIn" }
+                    ]
+                  },
+                  "gameUserId": "123"
+                }
+              ]
+            }
+            """);
+
+        var loaded = await _store.LoadAsync();
+
+        loaded.Should().ContainSingle();
+        loaded[0].Routine.Chores.Select(c => c.Type).Should().Equal(ChoreType.ClaimQuests, ChoreType.ClanCheckIn);
+    }
+
+    [Fact]
     public async Task Save_AfterRemovingAnAccount_PersistsTheRemoval()
     {
         var alice = TestDataBuilder.CreateAccount("alice", "alice@example.com", "Alice");
