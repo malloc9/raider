@@ -52,3 +52,6 @@ Take the gems accumulated in the Gem Mine.
 
 **Clan check-in**:
 Perform the daily Clan check-in.
+
+**Play Classic Arena**:
+Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last. When every opponent on the list has been fought, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, so Raid has to be on the Classic Arena opponent list and is busy until the Chore ends.

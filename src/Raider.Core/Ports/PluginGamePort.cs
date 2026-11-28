@@ -31,6 +31,12 @@ public sealed class PluginGamePort : IGamePort
         };
     }
 
+    /// <summary>How often a long-running Chore's job is asked how it is going.</summary>
+    public TimeSpan JobPollInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The longest Raider waits for one long-running Chore (such as Play Classic Arena).</summary>
+    public TimeSpan JobTimeLimit { get; set; } = TimeSpan.FromMinutes(30);
+
     /// <summary>A game port that only ever talks to the Instance running as process <paramref name="pid"/>.</summary>
     public static PluginGamePort ForInstance(PluginConnection connection, int pid, HttpMessageHandler? innerHandler = null) =>
         new(connection.CreateHandlerFor(pid, innerHandler));
@@ -84,6 +90,19 @@ public sealed class PluginGamePort : IGamePort
                 return new ChoreExecutionResult(false, "Plugin returned null response");
             }
 
+            // A long-running Chore answers at once with a job to wait for
+            if (result.Success && result.Data is JsonElement started
+                && started.ValueKind == JsonValueKind.Object
+                && started.TryGetProperty("outcome", out var outcome) && outcome.GetString() == "Running"
+                && started.TryGetProperty("jobId", out var jobIdElement) && jobIdElement.GetString() is { } jobId)
+            {
+                result = await WaitForJobAsync(jobId, cancellationToken);
+                if (result == null)
+                {
+                    return new ChoreExecutionResult(false, $"The Chore did not finish within {JobTimeLimit.TotalMinutes:0} minutes and was stopped");
+                }
+            }
+
             // Extract gems collected from Data if present
             int gemsCollected = 0;
             if (result.Data is JsonElement jsonElement)
@@ -96,6 +115,10 @@ public sealed class PluginGamePort : IGamePort
 
             return new ChoreExecutionResult(result.Success, result.ErrorMessage, gemsCollected, result.Data);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (HttpRequestException ex)
         {
             return new ChoreExecutionResult(false, $"Failed to communicate with plugin: {ex.Message}");
@@ -107,6 +130,50 @@ public sealed class PluginGamePort : IGamePort
         catch (Exception ex)
         {
             return new ChoreExecutionResult(false, $"Unexpected error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Polls a long-running Chore's job until it is done; null when it does not finish within
+    /// <see cref="JobTimeLimit"/>. On giving up or on cancellation, the plugin is asked to stop the job.
+    /// </summary>
+    private async Task<PluginChoreResponse?> WaitForJobAsync(string jobId, CancellationToken cancellationToken)
+    {
+        var deadline = DateTime.UtcNow + JobTimeLimit;
+        try
+        {
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(JobPollInterval, cancellationToken);
+                var status = await _httpClient.GetFromJsonAsync<PluginJobStatus>(
+                    $"chore-job?id={Uri.EscapeDataString(jobId)}", _jsonOptions, cancellationToken);
+                if (status?.State == "done")
+                {
+                    return status.Result ?? new PluginChoreResponse { Success = false, ErrorMessage = "The Chore's job ended without a result" };
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await StopJobAsync(jobId);
+            throw;
+        }
+
+        await StopJobAsync(jobId);
+        return null;
+    }
+
+    /// <summary>Asks the plugin to stop a job, best effort: the Chore stops at its next step.</summary>
+    private async Task StopJobAsync(string jobId)
+    {
+        try
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _httpClient.PostAsync($"chore-job/cancel?id={Uri.EscapeDataString(jobId)}", null, stop.Token);
+        }
+        catch
+        {
+            // The job also stops on its own at the plugin's limits
         }
     }
 
@@ -201,6 +268,13 @@ public sealed class PluginGamePort : IGamePort
         public bool Success { get; set; }
         public string? ErrorMessage { get; set; }
         public object? Data { get; set; }
+    }
+
+    /// <summary>A long-running Chore's job: "running" with progress so far, or "done" with the Chore's result.</summary>
+    private sealed class PluginJobStatus
+    {
+        public string State { get; set; } = string.Empty;
+        public PluginChoreResponse? Result { get; set; }
     }
 
     private sealed class GameBuildResponse

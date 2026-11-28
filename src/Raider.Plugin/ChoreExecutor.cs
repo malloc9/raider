@@ -25,6 +25,7 @@ internal sealed class ChoreExecutor
             { "CollectInbox", new CollectInboxChoreHandler() },
             { "ClaimFreeShopOffers", new ClaimFreeShopOffersChoreHandler() },
             { "BuyMarketShards", new BuyMarketShardsChoreHandler() },
+            { "PlayClassicArena", new PlayClassicArenaChoreHandler() },
             { "CollectGemMine", new CollectGemMineChoreHandler() },
             { "ClanCheckIn", new ClanCheckInChoreHandler() }
         };
@@ -53,6 +54,17 @@ internal sealed class ChoreExecutor
                     break;
                 case "GET" when request.Url?.AbsolutePath == "/raider/plugin-version":
                     await HandleGetPluginVersionAsync(response);
+                    break;
+                case "GET" when request.Url?.AbsolutePath == "/raider/ui-probe":
+                    await WriteResponseAsync(response, 200,
+                        await MainThread.RunAsync(() => UiProbe.Describe(request.QueryString["context"])));
+                    break;
+                case "GET" when request.Url?.AbsolutePath == "/raider/chore-job":
+                    var status = ChoreJobs.Status(request.QueryString["id"]);
+                    await WriteResponseAsync(response, status == null ? 404 : 200, status ?? new { error = "No such job" });
+                    break;
+                case "POST" when request.Url?.AbsolutePath == "/raider/chore-job/cancel":
+                    await WriteResponseAsync(response, 200, new { cancelled = ChoreJobs.Cancel(request.QueryString["id"]) });
                     break;
                 case "POST" when request.Url?.AbsolutePath == "/raider/execute-chore":
                     await HandleExecuteChoreAsync(request, response);
