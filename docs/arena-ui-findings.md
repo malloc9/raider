@@ -25,7 +25,7 @@ The interop proxies type every `Context` as the interface `IContext`. To see the
 |---|---|
 | Classic Arena tokens | `UserWrapper.Account.AccountData.Resources.Tokens` |
 | Whether a fight can be paid for | `Account.IsEnough(price)` |
-| Opponents | `UserWrapper.Arena.GetOpponents()`; `Status` is None 0, Defeated 1, Won 2 |
+| Opponents | `UserWrapper.Arena.ArenaData.Opponents` (`GetOpponents()` is a lazy query that throws "Collection was modified"); `Status` is None 0, Defeated 1, Won 2 |
 | Opponent on cooldown | `Arena.IsOpponentOnCooldown(opponent)` |
 | Free refresh | `ArenaBattleTabContext._freeRefreshAvailable` (true while `_freeRefreshTimeLeft` is negative) |
 
