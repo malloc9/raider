@@ -32,4 +32,4 @@ The interop proxies type every `Context` as the interface `IContext`. To see the
 ## Gaps
 
 - The team dialog holds an `_autoBattleCheckbox` (`AutoBattleCheckboxContext`), but no view shows it for Classic Arena. Auto is set on the battle screen. The game remembers the last mode (`ClientBattleViewContext.IsInitialBattleModeAuto()`), and the probed fight started on Auto.
-- Opening the arena from another screen hasn't been tried. Until it is, the Chore needs Raid on the Classic Arena opponent list.
+- Opening the arena from another screen: `AppViewModel.Routing.Open(ViewKey.ArenaDialog, null)` (Routing is static on AppViewModel). Tested from the Bastion.
