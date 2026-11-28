@@ -9,8 +9,9 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// Classic Arena tokens last. When the list is used up it takes the free refresh if one is ready, never a paid one.
 /// <para>
 /// Fights are real battles: Raider drives the arena screens the way a player taps them, and the game plays each fight
-/// on Auto (see docs/arena-ui-findings.md). Raider never makes up a result. Raid must be on the Classic Arena
-/// opponent list when the Chore starts, and is busy until it ends.
+/// on Auto (see docs/arena-ui-findings.md). Raider never makes up a result. When Raid is on another screen (such as
+/// the Bastion), the Chore opens the Classic Arena list through the game's own navigation
+/// (<c>Routing.Open(ViewKey.ArenaDialog)</c>); Raid is busy until the Chore ends.
 /// </para>
 /// <para>
 /// Each fight: <c>CurrentOpponentContext.OnStartClick()</c> on the opponent's row opens team selection, which the
@@ -94,13 +95,15 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            if (fights.Count >= maxFights)
+            // First onto the opponent list (opening it if Raid is elsewhere); maxFights 0 only does that
+            var notThere = await EnsureOnArenaList(token);
+            if (notThere == null && fights.Count >= maxFights)
             {
                 stopReason = $"fought the {maxFights} fight(s) asked for";
                 break;
             }
 
-            var next = await MainThread.RunAsync(() => PickNext(fought));
+            var next = notThere != null ? new Next { Problem = notThere } : await MainThread.RunAsync(() => PickNext(fought));
             if (next.Problem != null)
             {
                 if (fights.Count == 0)
@@ -293,6 +296,40 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             : fight;
     }
 
+    /// <summary>
+    /// Makes sure Raid shows the Classic Arena opponent list, opening it through the game's own navigation when Raid
+    /// is on another screen (such as the Bastion). Never while a fight, its team selection or its result is open.
+    /// Null when the list is open; otherwise why not.
+    /// </summary>
+    private static async Task<string?> EnsureOnArenaList(CancellationToken token)
+    {
+        var state = await MainThread.RunAsync(() =>
+        {
+            var open = Screens.Active();
+            if (Blocked(open))
+            {
+                return "busy";
+            }
+
+            if (Screens.Find(open, ArenaListType) != null)
+            {
+                return "open";
+            }
+
+            Screens.Open("ArenaDialog");
+            return "opening";
+        });
+
+        return state switch
+        {
+            "open" => null,
+            "busy" => "Raid is in a fight, its team selection or its result screen; finish it, then run again",
+            _ => await WaitFor(ArenaListType, TimeSpan.FromSeconds(60), token, requireUnblocked: true) == null
+                ? "the Classic Arena opponent list did not open (open it in Raid, then run again)"
+                : null
+        };
+    }
+
     /// <summary>Waits until a screen of <paramref name="contextType"/> is open; null when it never opens.</summary>
     private static async Task<object?> WaitFor(string contextType, TimeSpan wait, CancellationToken token, bool requireUnblocked = false)
     {
@@ -323,7 +360,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
         var list = Screens.Find(open, ArenaListType);
         if (list == null || Blocked(open))
         {
-            return new Next { Problem = "Raid is not on the Classic Arena opponent list (open it, then run again)" };
+            return new Next { Problem = "Raid is not on the Classic Arena opponent list" };
         }
 
         var price = FightPrice(open);

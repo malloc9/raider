@@ -54,6 +54,34 @@ internal static class Screens
     public static object? Find(List<OpenView> open, string fullTypeName) =>
         open.FirstOrDefault(v => v.ContextType == fullTypeName)?.Context;
 
+    /// <summary>
+    /// Opens a screen the way the game's own buttons and quest shortcuts do:
+    /// <c>AppViewModel.Instance.Routing.Open(ViewKey, null)</c>. <paramref name="viewKey"/> is a
+    /// <c>Client.ViewModel.DTO.ViewKey</c> name, such as "ArenaDialog".
+    /// </summary>
+    public static void Open(string viewKey)
+    {
+        const System.Reflection.BindingFlags anyStatic = System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        var appViewModelType = GameAccess.FindGameType("Client.ViewModel.AppViewModel")
+            ?? throw new GameMemberMissingException("type Client.ViewModel.AppViewModel");
+        var holder = (GameAccess.FindGameType("Client.App.SingleInstance`1")
+                ?? throw new GameMemberMissingException("type Client.App.SingleInstance`1"))
+            .MakeGenericType(appViewModelType);
+        // Routing is a static property of AppViewModel in some builds and an instance one in others
+        var routing = appViewModelType.GetProperty("Routing", anyStatic | System.Reflection.BindingFlags.FlattenHierarchy)?.GetValue(null);
+        if (routing == null)
+        {
+            var instance = (holder.GetProperty("Instance", anyStatic) ?? holder.GetProperty("_instance", anyStatic))
+                ?.GetValue(null) ?? throw new GameStateException("the game's AppViewModel is not there yet");
+            routing = GetRequired(instance, "Routing");
+        }
+
+        var keyType = GameAccess.FindGameType("Client.ViewModel.DTO.ViewKey")
+            ?? throw new GameMemberMissingException("type Client.ViewModel.DTO.ViewKey");
+        Call(routing, "Open", Enum.Parse(keyType, viewKey), null);
+    }
+
     /// <summary>The value an MVVM property (BoolProperty, IntProperty, StringProperty, ...) holds.</summary>
     public static object? Value(object context, string propertyName) =>
         Get(context, propertyName) is { } property ? Get(property, "Value") : null;
