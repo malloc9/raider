@@ -212,9 +212,46 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             return new FightFailed(opponentName, startProblem);
         }
 
-        if (await WaitFor(BattleHudType, ScreenWait, token) == null)
+        // The battle starts, or the game refuses with a message (such as too few tokens or "opponent already
+        // defeated"): then the message is dismissed, team selection closed, and the token check decides what next
+        var startDeadline = DateTime.UtcNow + ScreenWait;
+        string? start = null;
+        while (start == null && DateTime.UtcNow < startDeadline)
+        {
+            token.ThrowIfCancellationRequested();
+            start = await MainThread.RunAsync(() =>
+            {
+                var open = Screens.Active();
+                if (Screens.Find(open, Screens.MessageBoxType) is { } box)
+                {
+                    var message = Screens.DismissMessageBox(box);
+                    if (Screens.Find(Screens.Active(), TeamDialogType) is { } dialog)
+                    {
+                        Call(dialog, "Close");
+                    }
+
+                    return "refused:" + message;
+                }
+
+                return Screens.Find(open, BattleHudType) != null || Screens.Find(open, ResultDialogType) != null ? "started" : null;
+            });
+            if (start == null)
+            {
+                await Task.Delay(Poll, token);
+            }
+        }
+
+        if (start == null)
         {
             return new FightFailed(opponentName, "the battle did not start");
+        }
+
+        if (start.StartsWith("refused:"))
+        {
+            var message = start["refused:".Length..];
+            return await WaitFor(ArenaListType, ScreenWait, token, requireUnblocked: true) == null
+                ? new FightFailed(opponentName, $"the game refused the fight ({message}) and the list did not come back")
+                : new Refused(opponentName, message);
         }
 
         // Battle on Auto -> result
@@ -396,7 +433,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
 
     /// <summary>Something blocking the list, such as team selection, a battle or its result.</summary>
     private static bool Blocked(List<Screens.OpenView> open) =>
-        open.Any(v => v.ContextType is TeamDialogType or BattleHudType or ResultDialogType);
+        open.Any(v => v.ContextType is TeamDialogType or BattleHudType or ResultDialogType or Screens.MessageBoxType);
 
     private static IEnumerable<object> Opponents()
     {
@@ -456,6 +493,9 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
 
     /// <summary>A fight that ended, won or lost.</summary>
     private sealed record Fight(string Opponent, string Result, string? Points);
+
+    /// <summary>The game would not start the fight and said why; the next round of the loop checks tokens again.</summary>
+    private sealed record Refused(string Opponent, string GameMessage);
 
     /// <summary>A fight that could not be finished; the Chore stops there.</summary>
     private sealed record FightFailed(string Opponent, string Reason);

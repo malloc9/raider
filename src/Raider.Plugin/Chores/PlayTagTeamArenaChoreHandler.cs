@@ -30,7 +30,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
     private const string BetweenRoundsType = "Client.ViewModel.Contextes.BattleResultBetweenRoundsArena3x3Context";
     private const string ResultType = "Client.ViewModel.Contextes.BattleFinishArena3x3Dialog.BattleFinishArena3x3DialogContext";
     private const string RewardType = "Client.ViewModel.Contextes.BattleFinishArena3x3Dialog.BattleFinishArena3x3RewardDialogContext";
-    private const string MessageBoxType = "Client.ViewModel.Contextes.Generic.MessageBox.MessageBoxContext";
+    private const string MessageBoxType = Screens.MessageBoxType;
     private const string FreeRefresh = "Client.Model.Gameplay.Battle.Commands.FreeRefreshArena3x3OpponentsCmd";
 
     /// <summary>ArenaOpponentStatus.None: not fought yet.</summary>
@@ -268,7 +268,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
                 // list was out of date): dismiss it and move on to the next opponent
                 if (Screens.Find(open, MessageBoxType) is { } box)
                 {
-                    refused = DismissMessageBox(box);
+                    refused = Screens.DismissMessageBox(box);
                     return true;
                 }
 
@@ -339,24 +339,6 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         return await WaitFor(ListType, ScreenWait, token, requireUnblocked: true) == null
             ? new FightFailed(opponentName, $"did not get back to the opponent list after the fight ({fight.Result})")
             : fight;
-    }
-
-    /// <summary>Reads a game message box, then presses its first button (or closes it); returns its text.</summary>
-    private static string DismissMessageBox(object box)
-    {
-        var title = Screens.Value(box, "_titleText")?.ToString();
-        var message = Screens.Value(box, "_mainMessage")?.ToString();
-        var button = Items(Get(box, "_buttons")).FirstOrDefault();
-        if (button != null)
-        {
-            Call(AsRealType(button), "OnClick");
-        }
-        else
-        {
-            Call(box, "Close");
-        }
-
-        return string.Join(": ", new[] { title, message }.Where(t => !string.IsNullOrWhiteSpace(t)));
     }
 
     /// <summary>The fight's result from the summary dialog (or the rewards dialog when only that one is open).</summary>

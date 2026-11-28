@@ -82,6 +82,27 @@ internal static class Screens
         Call(routing, "Open", Enum.Parse(keyType, viewKey), null);
     }
 
+    /// <summary>The game's message box (errors such as "opponent already defeated", confirmations).</summary>
+    public const string MessageBoxType = "Client.ViewModel.Contextes.Generic.MessageBox.MessageBoxContext";
+
+    /// <summary>Reads a game message box, then presses its first button (or closes it); returns its text.</summary>
+    public static string DismissMessageBox(object box)
+    {
+        var title = Value(box, "_titleText")?.ToString();
+        var message = Value(box, "_mainMessage")?.ToString();
+        var button = Items(Get(box, "_buttons")).FirstOrDefault();
+        if (button != null)
+        {
+            Call(AsRealType(button), "OnClick");
+        }
+        else
+        {
+            Call(box, "Close");
+        }
+
+        return string.Join(": ", new[] { title, message }.Where(t => !string.IsNullOrWhiteSpace(t)));
+    }
+
     /// <summary>The value an MVVM property (BoolProperty, IntProperty, StringProperty, ...) holds.</summary>
     public static object? Value(object context, string propertyName) =>
         Get(context, propertyName) is { } property ? Get(property, "Value") : null;
