@@ -61,7 +61,20 @@ public sealed class RunOrchestrator
             var choreStartedAt = DateTimeOffset.UtcNow;
             _logger.LogInformation("Executing chore {ChoreId} ({ChoreName})", chore.Id, chore.Name);
 
-            var executionResult = await _gamePort.ExecuteChoreAsync(chore, cancellationToken);
+            // A Chore that fails, however it fails, never stops the Run: the next Chore runs regardless
+            ChoreExecutionResult executionResult;
+            try
+            {
+                executionResult = await _gamePort.ExecuteChoreAsync(chore, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                executionResult = new ChoreExecutionResult(false, $"Unexpected error: {ex.Message}");
+            }
             var choreCompletedAt = DateTimeOffset.UtcNow;
 
             ChoreResult choreResult;
@@ -78,9 +91,6 @@ public sealed class RunOrchestrator
                     ? ChoreOutcome.BrokenByGameUpdate 
                     : ChoreOutcome.Failed;
 
-                // Get game state and log excerpt for snapshot
-                var gameStateJson = await _gamePort.GetGameStateJsonAsync(cancellationToken);
-                var pluginLogExcerpt = await _gamePort.GetPluginLogExcerptAsync(50, cancellationToken);
 
                 // Create chore result with correct outcome for snapshot
                 var choreResultForSnapshot = new ChoreResult(
@@ -93,13 +103,27 @@ public sealed class RunOrchestrator
                     choreCompletedAt,
                     0);
 
-                // Save failure snapshot
-                var snapshotPath = await _snapshotService.SaveFailureSnapshotAsync(
-                    logDirectory,
-                    choreResultForSnapshot,
-                    gameStateJson,
-                    pluginLogExcerpt,
-                    cancellationToken);
+                // Save failure snapshot; a snapshot that cannot be taken is logged, and the Run goes on
+                string? snapshotPath = null;
+                try
+                {
+                    var gameStateJson = await _gamePort.GetGameStateJsonAsync(cancellationToken);
+                    var pluginLogExcerpt = await _gamePort.GetPluginLogExcerptAsync(50, cancellationToken);
+                    snapshotPath = await _snapshotService.SaveFailureSnapshotAsync(
+                        logDirectory,
+                        choreResultForSnapshot,
+                        gameStateJson,
+                        pluginLogExcerpt,
+                        cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("Could not save a failure snapshot for chore {ChoreId}: {Error}", chore.Id, ex.Message);
+                }
 
                 choreResult = choreResultForSnapshot with { SnapshotPath = snapshotPath };
 
@@ -134,7 +158,14 @@ public sealed class RunOrchestrator
         // Show notification only if there were failures
         if (run.HasFailures)
         {
-            await _notificationService.ShowRunCompletionNotificationAsync(run, cancellationToken);
+            try
+            {
+                await _notificationService.ShowRunCompletionNotificationAsync(run, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("Could not show the Run notification: {Error}", ex.Message);
+            }
         }
 
         return run;

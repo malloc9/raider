@@ -19,12 +19,20 @@ public sealed class FakeSnapshotService : ISnapshotService
         string pluginLogExcerpt,
         CancellationToken cancellationToken = default)
     {
+        if (ThrowOnSave != null)
+        {
+            throw ThrowOnSave;
+        }
+
         var path = Path.Combine(logDirectory, $"snapshot-{SnapshotCount}.json");
         LastSnapshotPath = path;
         SnapshotCount++;
         SavedSnapshots.Add((choreResult, gameStateJson, pluginLogExcerpt));
         return Task.FromResult(path);
     }
+
+    /// <summary>When set, saving a snapshot throws this (a full disk, a locked folder).</summary>
+    public Exception? ThrowOnSave { get; set; }
 
     public void Reset()
     {
