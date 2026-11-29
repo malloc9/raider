@@ -21,6 +21,8 @@ public sealed record Routine(
         new Chore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards),
         new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
         new Chore("clan-check-in", "Clan check-in", ChoreType.ClanCheckIn),
+        new Chore("collect-clan-boss-rewards", "Collect Clan boss rewards", ChoreType.CollectClanBossRewards),
+        new Chore("use-free-summons", "Use free summons", ChoreType.UseFreeSummons),
         // Last: they take minutes and keep Raid busy on the arena screens
         new Chore("play-classic-arena", "Play Classic Arena", ChoreType.PlayClassicArena),
         new Chore("play-tag-team-arena", "Play Tag Team Arena", ChoreType.PlayTagTeamArena),

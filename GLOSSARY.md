@@ -56,6 +56,12 @@ Take the gems accumulated in the Gem Mine.
 **Clan check-in**:
 Perform the daily Clan check-in.
 
+**Collect Clan boss rewards**:
+Take every chest the Clan's bosses have left for the player: Clan Boss, Hydra and Chimera, each difficulty that has one.
+
+**Use free summons**:
+Summon from the Portal's free summon tab as many times as the player can pay for it, up to 10 a Run. It is paid in the resource its objectives give, never in silver or gems.
+
 **Play Classic Arena**:
 Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last. When every opponent on the list has been fought, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, opened from wherever Raid is, and Raid is busy until the Chore ends.
 
