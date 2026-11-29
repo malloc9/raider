@@ -5,62 +5,291 @@ using Raider.Plugin.Game;
 using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
-/// Open Mystery shards: summons from 3 Mystery shards a day, or as many as the player has when fewer.
+/// Open Mystery shards: summons from 3 Mystery shards a day, or as many as the player has when fewer, in the Portal
+/// as a player does (Summon x1, once per shard).
 /// <para>
 /// Game side: <c>UserWrapper.Shards.GetShard(ShardTypeId.Mystery)</c> (SharedModel.Meta.Shards.Shard) holds the
-/// player's <c>Count</c>; <c>OpenShardsCmd(ShardTypeId, count)</c> opens them. One shard per command, like pressing
-/// Summon x1 that many times; the shard count is read again on the main thread right before each one, and the game
-/// itself refuses a summon it cannot do (for example a full champion roster).
+/// player's <c>Count</c>. Issuing <c>OpenShardsCmd(ShardTypeId, count)</c> directly is rejected by the game server
+/// (build 11.95), so the Chore uses the Portal screen: <c>Routing.Open(ViewKey.PortalDialog)</c> opens
+/// <c>PortalDialogContext</c>, whose <c>_summonTab</c> (SummonTabContext) selects a shard with
+/// <c>SelectShardTypeId(1)</c> and summons one with <c>SingleSummon()</c>. A summon is done when the shard count has
+/// gone down and the Portal is no longer <c>_uiBlocked</c>; any screen the summon opens on top (the champion's info,
+/// a message) is closed before the next one. The game refuses a summon it cannot do, for example a full roster.
 /// </para>
-/// <para>Parameter <c>count</c>: how many to open (default 3).</para>
+/// <para>
+/// Runs as a job (summons animate). Parameters: <c>dryRun</c>, <c>count</c> (how many to open, default 3).
+/// </para>
 /// </summary>
 internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
 {
-    private const string Open = "Client.Model.Gameplay.Shards.Commands.OpenShardsCmd";
+    private const string ChoreName = "Open Mystery shards";
     private const string ShardTypeIdName = "SharedModel.Meta.Shards.ShardTypeId";
+    private const string PortalType = "Client.ViewModel.Contextes.PortalDialogContext";
     private const int MysteryShard = 1;
     private const int DefaultCount = 3;
 
-    public Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters)
-    {
-        var wanted = Count(parameters) ?? DefaultCount;
-        return ChoreRun.ExecuteAsync("Open Mystery shards", parameters, userWrapper => Plan(userWrapper, wanted));
-    }
+    private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan SummonWait = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan Poll = TimeSpan.FromSeconds(1);
 
-    private static ChorePlan Plan(object userWrapper, int wanted)
+    /// <summary>Screens a summon may open on top of the Portal; each is closed before the next summon.</summary>
+    private static readonly string[] AfterSummonScreens =
     {
-        var have = MysteryShards(userWrapper);
-        var opening = Math.Min(wanted, have);
-        var details = new { mysteryShards = have, wanted, opening };
-        if (opening <= 0)
+        "Client.ViewModel.Contextes.PortalDialog.PortalHeroInfoDialogContext",
+        "Client.ViewModel.Contextes.SummonedSoulOverlay.SummonedSoulOverlayContext",
+        "Client.ViewModel.Contextes.HeroTypeInfoOverlayContext",
+    };
+
+    public async Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters)
+    {
+        if (!GameAccess.IsInGame())
         {
-            return ChorePlan.Nothing(have <= 0 ? "NoMysteryShards" : "NoneWanted", details);
+            return new ChoreHandlerResult(false, "No player is logged in to the game yet");
         }
 
-        var typeId = Enum.ToObject(
-            GameAccess.FindGameType(ShardTypeIdName) ?? throw new GameMemberMissingException($"type {ShardTypeIdName}"),
-            MysteryShard);
-        var commands = Enumerable.Range(1, opening)
-            .Select(n => new PlannedCommand(Open, new object?[] { typeId, 1 }, new { shard = "Mystery", number = n }, Recheck))
-            .ToList();
-        return new ChorePlan(commands, "", details);
+        var wanted = Count(parameters) ?? DefaultCount;
+        var details = await MainThread.RunAsync(() => Details(wanted));
+        if (details.Opening <= 0)
+        {
+            return new ChoreHandlerResult(true, null, new
+            {
+                outcome = "NothingToDo",
+                reason = details.MysteryShards <= 0 ? "NoMysteryShards" : "NoneWanted",
+                gemsCollected = 0,
+                details
+            });
+        }
+
+        if (Flag(parameters, "dryRun"))
+        {
+            return new ChoreHandlerResult(true, null, new { outcome = "DryRun", gemsCollected = 0, details });
+        }
+
+        return ChoreJobs.Start(ChoreName, JobLimit, (report, token) => SummonAll(details.Opening, report, token));
     }
 
-    /// <summary>Runs on the main thread right before each summon: there must still be a Mystery shard to open.</summary>
-    private static string? Recheck() =>
-        GameAccess.GetUserWrapper() is { } userWrapper && MysteryShards(userWrapper) > 0
-            ? null
-            : "no Mystery shard left";
-
-    private static int MysteryShards(object userWrapper)
+    private static DetailsInfo Details(int wanted)
     {
-        var shards = GetRequired(userWrapper, "Shards");
+        var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("no logged-in player state");
+        var have = MysteryShards();
+        var heroes = GetRequired(userWrapper, "Heroes");
+        return new DetailsInfo
+        {
+            MysteryShards = have,
+            Wanted = wanted,
+            Opening = Math.Min(wanted, have),
+            RosterChampions = Convert.ToInt32(Get(heroes, "InventoryHeroesCount")),
+            RosterSlots = Convert.ToInt32(Get(heroes, "InventorySlotsCount"))
+        };
+    }
+
+    private static async Task<ChoreHandlerResult> SummonAll(int count, Action<object> report, CancellationToken token)
+    {
+        var log = RaiderPlugin.Log;
+        var problem = await OpenPortal(token);
+        if (problem != null)
+        {
+            return new ChoreHandlerResult(false, problem);
+        }
+
+        var summoned = 0;
+        string? stopped = null;
+        for (var n = 1; n <= count; n++)
+        {
+            token.ThrowIfCancellationRequested();
+            var before = await MainThread.RunAsync(MysteryShards);
+            if (before <= 0)
+            {
+                stopped = "no Mystery shard left";
+                break;
+            }
+
+            var start = await MainThread.RunAsync(() =>
+            {
+                var summonTab = SummonTab();
+                if (summonTab == null)
+                {
+                    return "the Portal's Summon tab is not open";
+                }
+
+                Call(summonTab, "SelectShardTypeId", MysteryShard);
+                if (Convert.ToInt32(Screens.Value(summonTab, "_selectedShardTypeId")) != MysteryShard)
+                {
+                    return "the Portal did not select the Mystery shard";
+                }
+
+                Call(summonTab, "SingleSummon");
+                return null;
+            });
+            if (start != null)
+            {
+                stopped = start;
+                break;
+            }
+
+            var result = await WaitForSummon(before, token);
+            if (result != null)
+            {
+                stopped = result;
+                break;
+            }
+
+            summoned++;
+            report(new { summon = n });
+            log.LogInfo($"{ChoreName}: summon {n} done");
+        }
+
+        await ClosePortal();
+        var left = await MainThread.RunAsync(MysteryShards);
+        if (summoned == 0)
+        {
+            return new ChoreHandlerResult(false, $"{ChoreName}: {stopped ?? "nothing was summoned"}", new { mysteryShardsLeft = left });
+        }
+
+        return new ChoreHandlerResult(true, null, new
+        {
+            outcome = "Success",
+            summoned,
+            stopped = stopped ?? $"opened the {summoned} shard(s) asked for",
+            mysteryShardsLeft = left,
+            gemsCollected = 0
+        });
+    }
+
+    /// <summary>
+    /// Waits until the shard count went down and the Portal is free again, closing what the summon opens on top;
+    /// null when done, otherwise why not.
+    /// </summary>
+    private static async Task<string?> WaitForSummon(int before, CancellationToken token)
+    {
+        var deadline = DateTime.UtcNow + SummonWait;
+        while (DateTime.UtcNow < deadline)
+        {
+            token.ThrowIfCancellationRequested();
+            var state = await MainThread.RunAsync(() =>
+            {
+                var open = Screens.Active();
+                if (Screens.Find(open, Screens.MessageBoxType) is { } box)
+                {
+                    var message = Screens.DismissMessageBox(box);
+                    return MysteryShards() < before ? "wait" : "refused:" + message;
+                }
+
+                foreach (var type in AfterSummonScreens)
+                {
+                    if (Screens.Find(open, type) is { } screen)
+                    {
+                        Call(screen, "Close");
+                        return "wait";
+                    }
+                }
+
+                var portal = Screens.Find(open, PortalType);
+                var blocked = portal != null && Convert.ToBoolean(Screens.Value(portal, "_uiBlocked"));
+                return MysteryShards() < before && portal != null && !blocked ? "done" : "wait";
+            });
+            if (state == "done")
+            {
+                return null;
+            }
+
+            if (state.StartsWith("refused:"))
+            {
+                return $"the game refused the summon: {state["refused:".Length..]}";
+            }
+
+            await Task.Delay(Poll, token);
+        }
+
+        return $"the summon did not finish within {SummonWait.TotalSeconds:0} seconds";
+    }
+
+    private static async Task<string?> OpenPortal(CancellationToken token)
+    {
+        var open = await MainThread.RunAsync(() => Screens.Find(Screens.Active(), PortalType) != null);
+        if (!open)
+        {
+            await MainThread.RunAsync(() =>
+            {
+                Screens.Open("PortalDialog");
+                return true;
+            });
+        }
+
+        var deadline = DateTime.UtcNow + ScreenWait;
+        while (DateTime.UtcNow < deadline)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await MainThread.RunAsync(() => SummonTab() != null))
+            {
+                return null;
+            }
+
+            await Task.Delay(Poll, token);
+        }
+
+        return "the Portal did not open on its Summon tab (a popup may be in the way)";
+    }
+
+    private static async Task ClosePortal()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var closed = await MainThread.RunAsync(() =>
+            {
+                var open = Screens.Active();
+                foreach (var type in AfterSummonScreens)
+                {
+                    if (Screens.Find(open, type) is { } screen)
+                    {
+                        Call(screen, "Close");
+                        return false;
+                    }
+                }
+
+                if (Screens.Find(open, PortalType) is { } portal)
+                {
+                    Call(portal, "Close");
+                    return false;
+                }
+
+                return true;
+            });
+            if (closed)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    /// <summary>The Portal's Summon tab, when the Portal is open on it (main thread).</summary>
+    private static object? SummonTab()
+    {
+        var portal = Screens.Find(Screens.Active(), PortalType);
+        if (portal == null || Get(portal, "Current")?.ToString() != "Summon")
+        {
+            return null;
+        }
+
+        return Get(portal, "_summonTab") is { } tab ? AsRealType(tab) : null;
+    }
+
+    private static int MysteryShards()
+    {
+        var shards = GetRequired(GameAccess.GetUserWrapper()!, "Shards");
         var typeId = Enum.ToObject(
             GameAccess.FindGameType(ShardTypeIdName) ?? throw new GameMemberMissingException($"type {ShardTypeIdName}"),
             MysteryShard);
         var shard = Call(shards, "GetShard", typeId);
         return shard == null ? 0 : Convert.ToInt32(Get(shard, "Count"));
     }
+
+    private static bool Flag(Dictionary<string, object>? parameters, string name) =>
+        parameters != null && parameters.TryGetValue(name, out var value)
+        && value switch { bool b => b, JsonElement { ValueKind: JsonValueKind.True } => true, _ => false };
 
     private static int? Count(Dictionary<string, object>? parameters) =>
         parameters != null && parameters.TryGetValue("count", out var value)
@@ -72,4 +301,13 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
                 _ => null
             }
             : null;
+
+    private sealed class DetailsInfo
+    {
+        public int MysteryShards { get; init; }
+        public int Wanted { get; init; }
+        public int Opening { get; init; }
+        public int RosterChampions { get; init; }
+        public int RosterSlots { get; init; }
+    }
 }

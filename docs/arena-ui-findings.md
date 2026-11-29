@@ -65,3 +65,9 @@ Probed live on build 11.95.0 (2026-11-29), for Fight Clan Boss.
 - `LevelUpHeroCmd(int heroId, Il2CppStructArray<int> heroMaterialIds, Il2CppStructArray<BlackMarketItemId> bmiMaterialIds, bool isFastFeeding, bool deactivateArtifacts)` feeds the material champions to the hero, as the Tavern does. The second array holds XP brews and must be of the game's `BlackMarketItemId` type, even when it is empty. IL2CPP arrays are made on the main thread.
 - Champions are `UserWrapper.Heroes.GetInventoryHeroes()` (Hero: `Grade`, `Level`, `Locked`, `InInventory`, `InStorage`, `InBathhouse`, `Marker`, `Type.Rarity`). `PresetsWithHero(id)` lists a champion's team presets, and `Heroes.ArtifactData.ArtifactDataByHeroId[id].ArtifactIdByKind` lists what it wears.
 - The LevelUpHero Daily quest counts levels gained. One 1★ level-1 food champion fed to a 1★ level-1 champion completed a quest that needed 3.
+
+## Portal summons: findings (build 11.95)
+
+- Issuing `OpenShardsCmd(ShardTypeId.Mystery, 1)` directly is rejected by the game server, every time.
+- The Portal works: `Routing.Open(ViewKey.PortalDialog)` opens `PortalDialogContext` on its Summon tab (`Current` is Summon). On `_summonTab` (SummonTabContext), `SelectShardTypeId(1)` selects Mystery shards, which `_selectedShardTypeId` confirms, and `SingleSummon()` summons one.
+- A summon is done once the shard count has gone down and the Portal's `_uiBlocked` is false again. `PortalDialogContext.Close()` leaves the Portal.
