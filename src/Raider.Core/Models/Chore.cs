@@ -31,5 +31,6 @@ public enum ChoreType
     LevelUpChampions,
     BuyForMarketQuest,
     UpgradeArtifacts,
+    PlayDungeons,
     DoDailyQuests
 }

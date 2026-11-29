@@ -76,3 +76,8 @@ Probed live on build 11.95.0 (2026-11-29), for Fight Clan Boss.
 
 - A bought item moves from `UserMagicShopData.Items` to `PurchasedItems` but keeps its slot. Item ids follow slot order (0 to 11). Counting `Items` alone after a purchase shifts a locked-slot item into the unlocked range, and the game server then rejects `BuyMagicShopItemCmd` for it. Raider counts the slots over both lists, in id order.
 - A rejected command gives no reason in its `IfError` callback. The overloads are `IfError(Action)` and `IfError(Action<INotifyingCmd>)`; the second hands over the command, not an exception. Raider reads the reason from the command's `Response` error fields and from the message box Raid shows.
+
+## Dungeon stages: findings (build 11.95)
+
+- A Dungeon's normal stages have `DifficultyId.None` (9), not Normal. Their id is 2 + region + 9 + stage number, for example 2069001 for Dragon's Lair stage 1 and 2019001 for Void Keep stage 1. Ids built with `DifficultyId.Normal` don't exist. Hard stages (2062001 and on) exist for some Dungeons.
+- Team selection is `ViewKey.HeroesSelectionDialogToDungeons`, with the same `HeroesSelectionPveDialogContext.State { StageId }` as the Campaign. The result screen is `BattleFinishDungeonDialogContext`, which has `OnQuickRestartPressed()`, like the Campaign's.
