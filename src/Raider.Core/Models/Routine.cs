@@ -56,6 +56,7 @@ public sealed record Routine(
         new Chore("buy-for-market-quest", "Buy for the Market quest", ChoreType.BuyForMarketQuest),
         new Chore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards),
         new Chore("level-up-champions", "Level up champions", ChoreType.LevelUpChampions),
+        new Chore("upgrade-artifacts", "Upgrade artifacts", ChoreType.UpgradeArtifacts),
         new Chore("play-campaign", "Play Campaign", ChoreType.PlayCampaign),
     };
 

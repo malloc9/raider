@@ -30,5 +30,6 @@ public enum ChoreType
     PlayCampaign,
     LevelUpChampions,
     BuyForMarketQuest,
+    UpgradeArtifacts,
     DoDailyQuests
 }
