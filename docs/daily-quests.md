@@ -4,9 +4,11 @@ Raid hands out a few Daily quests each day, picked from a fixed set of kinds (th
 `SharedModel.Meta.PeriodicQuests.Data.PeriodicQuestPrototypeId`, 19 kinds on build 11.95). Which kinds come up
 changes from day to day, but the set of kinds does not, so Raider matches a quest by its kind.
 
-The **Do Daily quests** Chore runs last in the Routine. By then the other Chores have done what they can for
-today's quests. It then:
+The **Do Daily quests** Chore runs after the other Chores (only Claim quests comes later). By then the other
+Chores have done what they can for today's quests. It then:
 
+- runs its steps, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards,
+  Level up champions, Play Campaign (they are not switched on one by one in the Routine),
 - reads today's Daily quests,
 - claims every completed one,
 - lists every one still open, along with the Chores that work on it, or says Raider can't do it yet.

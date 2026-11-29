@@ -13,9 +13,9 @@ using FluentAssertions;
 public sealed class RoutineOrderTests
 {
     [Fact]
-    public void Groups_HoldEveryChoreType_Once()
+    public void Groups_AndDailyQuestSteps_HoldEveryChoreType_Once()
     {
-        var types = Routine.Groups.SelectMany(g => g.Chores).Select(c => c.Type).ToList();
+        var types = Routine.Groups.SelectMany(g => g.Chores).Concat(Routine.DailyQuestSteps).Select(c => c.Type).ToList();
         types.Should().OnlyHaveUniqueItems();
         types.Should().BeEquivalentTo(Enum.GetValues<ChoreType>());
     }
@@ -24,7 +24,11 @@ public sealed class RoutineOrderTests
     public void Default_IsEveryChore_InRunOrder()
     {
         Routine.Default().Chores.Should().Equal(Routine.Groups.SelectMany(g => g.Chores));
-        Routine.Default().RunOrder().Should().Equal(Routine.Default().Chores);
+        // Do Daily quests brings its steps, right before it
+        var run = Routine.Default().RunOrder().ToList();
+        var daily = run.FindIndex(c => c.Type == ChoreType.DoDailyQuests);
+        run.Skip(daily - Routine.DailyQuestSteps.Count).Take(Routine.DailyQuestSteps.Count).Should().Equal(Routine.DailyQuestSteps);
+        run.Where(c => Routine.DailyQuestSteps.All(s => s.Type != c.Type)).Should().Equal(Routine.Default().Chores);
     }
 
     [Fact]
@@ -48,6 +52,18 @@ public sealed class RoutineOrderTests
     }
 
     [Fact]
+    public void SavedStep_WithoutDoDailyQuests_RunsOnItsOwn()
+    {
+        var saved = new Routine(new[]
+        {
+            TestDataBuilder.CreateChore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards),
+            TestDataBuilder.CreateChore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
+        });
+
+        saved.RunOrder().Select(c => c.Type).Should().Equal(ChoreType.CollectInbox, ChoreType.OpenMysteryShards);
+    }
+
+    [Fact]
     public async Task Run_ExecutesChores_InRunOrder()
     {
         var gamePort = new FakeGamePort();
@@ -64,6 +80,8 @@ public sealed class RoutineOrderTests
 
         await orchestrator.ExecuteRunAsync(account, logDirectory);
 
-        gamePort.CallLog.Should().Equal("open-mystery-shards", "do-daily-quests", "claim-quests");
+        // The saved Open Mystery shards runs once, as a step of Do Daily quests
+        gamePort.CallLog.Should().Equal(
+            "buy-for-market-quest", "open-mystery-shards", "level-up-champions", "play-campaign", "do-daily-quests", "claim-quests");
     }
 }

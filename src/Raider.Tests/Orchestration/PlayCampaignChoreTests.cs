@@ -30,11 +30,12 @@ public sealed class PlayCampaignChoreTests
     }
 
     [Fact]
-    public void DefaultRoutine_RunsPlayCampaign_RightBeforeDoDailyQuests()
+    public void PlayCampaign_IsAStepOfDoDailyQuests()
     {
-        // Do Daily quests then claims the Campaign quests it completed
-        var types = Routine.Default().Chores.Select(c => c.Type).ToList();
-        types.IndexOf(ChoreType.PlayCampaign).Should().Be(types.IndexOf(ChoreType.DoDailyQuests) - 1);
+        // Not a Chore of its own in the Routine: it runs right before Do Daily quests claims the quests
+        Routine.Groups.SelectMany(g => g.Chores).Select(c => c.Type).Should().NotContain(ChoreType.PlayCampaign);
+        var run = Routine.Default().RunOrder().Select(c => c.Type).ToList();
+        run.IndexOf(ChoreType.PlayCampaign).Should().BeInRange(0, run.IndexOf(ChoreType.DoDailyQuests) - 1);
     }
 
     [Theory]

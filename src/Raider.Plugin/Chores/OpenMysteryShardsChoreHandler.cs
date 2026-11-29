@@ -5,8 +5,10 @@ using Raider.Plugin.Game;
 using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
-/// Open Mystery shards: summons from 3 Mystery shards a day, or as many as the player has when fewer, in the Portal
-/// as a player does (Summon x1, once per shard).
+/// Open Mystery shards, a step of Do Daily quests: when today's Daily quests ask for summons (SummonHero) and the
+/// quest is still open, summons from Mystery shards in the Portal as a player does (Summon x1, once per shard), as
+/// many as the quest still needs and the player has, and stops as soon as the quest is completed. Nothing is
+/// summoned when no such quest is open.
 /// <para>
 /// Game side: <c>UserWrapper.Shards.GetShard(ShardTypeId.Mystery)</c> (SharedModel.Meta.Shards.Shard) holds the
 /// player's <c>Count</c>. Issuing <c>OpenShardsCmd(ShardTypeId, count)</c> directly is rejected by the game server
@@ -17,7 +19,8 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// a message) is closed before the next one. The game refuses a summon it cannot do, for example a full roster.
 /// </para>
 /// <para>
-/// Runs as a job (summons animate). Parameters: <c>dryRun</c>, <c>count</c> (how many to open, default 3).
+/// Runs as a job (summons animate). Parameters: <c>dryRun</c>, <c>count</c> (at most how many to open; default what
+/// the quest still needs).
 /// </para>
 /// </summary>
 internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
@@ -26,7 +29,8 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
     private const string ShardTypeIdName = "SharedModel.Meta.Shards.ShardTypeId";
     private const string PortalType = "Client.ViewModel.Contextes.PortalDialogContext";
     private const int MysteryShard = 1;
-    private const int DefaultCount = 3;
+    private const string QuestKind = "SummonHero";
+    private const string QuestDone = "the Summon champions Daily quest is done";
 
     private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(30);
@@ -48,8 +52,12 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
             return new ChoreHandlerResult(false, "No player is logged in to the game yet");
         }
 
-        var wanted = Count(parameters) ?? DefaultCount;
-        var details = await MainThread.RunAsync(() => Details(wanted));
+        var details = await MainThread.RunAsync(() => Details(Count(parameters)));
+        if (details.Quest == null)
+        {
+            return new ChoreHandlerResult(true, null, new { outcome = "NothingToDo", reason = "NoSummonQuest", gemsCollected = 0, details });
+        }
+
         if (details.Opening <= 0)
         {
             return new ChoreHandlerResult(true, null, new
@@ -69,13 +77,19 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
         return ChoreJobs.Start(ChoreName, JobLimit, (report, token) => SummonAll(details.Opening, report, token));
     }
 
-    private static DetailsInfo Details(int wanted)
+    private static DetailsInfo Details(int? count)
     {
         var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("no logged-in player state");
+        var quest = OpenQuest(userWrapper);
+        // Progress can read 0 on a quest already under way, so this is at most what is opened: each summon first
+        // checks that the quest is still open
+        var stillNeeded = quest == null ? 0 : Math.Max(1, quest.Needed - (int)quest.Progress);
+        var wanted = Math.Min(count ?? stillNeeded, stillNeeded);
         var have = MysteryShards();
         var heroes = GetRequired(userWrapper, "Heroes");
         return new DetailsInfo
         {
+            Quest = quest == null ? null : $"{quest.Description} {quest.Progress}/{quest.Needed}",
             MysteryShards = have,
             Wanted = wanted,
             Opening = Math.Min(wanted, have),
@@ -98,6 +112,12 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
         for (var n = 1; n <= count; n++)
         {
             token.ThrowIfCancellationRequested();
+            if (await MainThread.RunAsync(() => OpenQuest(GameAccess.GetUserWrapper()!) == null))
+            {
+                stopped = QuestDone;
+                break;
+            }
+
             var before = await MainThread.RunAsync(MysteryShards);
             if (before <= 0)
             {
@@ -142,6 +162,11 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
 
         await ClosePortal();
         var left = await MainThread.RunAsync(MysteryShards);
+        if (summoned == 0 && stopped == QuestDone)
+        {
+            return new ChoreHandlerResult(true, null, new { outcome = "NothingToDo", reason = "NoSummonQuest", gemsCollected = 0 });
+        }
+
         if (summoned == 0)
         {
             return new ChoreHandlerResult(false, $"{ChoreName}: {stopped ?? "nothing was summoned"}", new { mysteryShardsLeft = left });
@@ -277,6 +302,9 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
         return Get(portal, "_summonTab") is { } tab ? AsRealType(tab) : null;
     }
 
+    private static DoDailyQuestsChoreHandler.DailyQuest? OpenQuest(object userWrapper) =>
+        DoDailyQuestsChoreHandler.Today(userWrapper).FirstOrDefault(q => q.Kind == QuestKind && q.State is "New" or "Active");
+
     private static int MysteryShards()
     {
         var shards = GetRequired(GameAccess.GetUserWrapper()!, "Shards");
@@ -304,6 +332,7 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
 
     private sealed class DetailsInfo
     {
+        public string? Quest { get; init; }
         public int MysteryShards { get; init; }
         public int Wanted { get; init; }
         public int Opening { get; init; }

@@ -47,7 +47,7 @@ public sealed class DoDailyQuestsChoreTests
         var run = await _orchestrator.ExecuteRunAsync(account, _logDirectory);
 
         run.HasFailures.Should().BeFalse();
-        run.Results.Should().ContainSingle().Which.Outcome.Should().Be(ChoreOutcome.Success);
+        run.Results.Where(r => r.Chore.Type == ChoreType.DoDailyQuests).Should().ContainSingle().Which.Outcome.Should().Be(ChoreOutcome.Success);
         _notificationService.NotificationCount.Should().Be(0);
     }
 
@@ -65,7 +65,7 @@ public sealed class DoDailyQuestsChoreTests
         var run = await _orchestrator.ExecuteRunAsync(account, _logDirectory);
 
         run.HasFailures.Should().BeFalse();
-        var result = run.Results.Should().ContainSingle().Subject;
+        var result = run.Results.Where(r => r.Chore.Type == ChoreType.DoDailyQuests).Should().ContainSingle().Subject;
         result.Outcome.Should().Be(ChoreOutcome.Success);
         result.Chore.Type.Should().Be(ChoreType.DoDailyQuests);
         result.Data.Should().NotBeNull();

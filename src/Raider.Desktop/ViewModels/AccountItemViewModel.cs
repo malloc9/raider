@@ -152,6 +152,12 @@ public sealed partial class ChoreToggleViewModel : ObservableObject
 
     public string Name => Chore.Name;
 
+    /// <summary>For Do Daily quests: the steps it runs, which the Routine does not list on their own.</summary>
+    public string? Description => Chore.Type == ChoreType.DoDailyQuests
+        ? "Also runs, each only when an open Daily quest needs it: "
+          + string.Join(", ", Routine.DailyQuestSteps.Select(c => c.Name)) + ". Then claims the Daily quests."
+        : null;
+
     [ObservableProperty]
     private bool _isEnabled;
 
