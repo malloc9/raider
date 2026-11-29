@@ -21,7 +21,7 @@ public sealed class RunContinuesAfterFailureTests
 
     private readonly Chore _first = TestDataBuilder.CreateChore("collect-inbox", "Collect inbox", ChoreType.CollectInbox);
     private readonly Chore _second = TestDataBuilder.CreateChore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards);
-    private readonly Chore _third = TestDataBuilder.CreateChore("clan-check-in", "Clan check-in", ChoreType.ClanCheckIn);
+    private readonly Chore _third = TestDataBuilder.CreateChore("use-free-summons", "Use free summons", ChoreType.UseFreeSummons);
 
     public RunContinuesAfterFailureTests()
     {
@@ -40,7 +40,7 @@ public sealed class RunContinuesAfterFailureTests
 
         var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory);
 
-        _gamePort.CallLog.Should().Equal("collect-inbox", "open-mystery-shards", "clan-check-in");
+        _gamePort.CallLog.Should().Equal("collect-inbox", "open-mystery-shards", "use-free-summons");
         run.Results.Select(r => r.Outcome).Should().Equal(ChoreOutcome.Success, ChoreOutcome.Failed, ChoreOutcome.Success);
     }
 
@@ -51,7 +51,7 @@ public sealed class RunContinuesAfterFailureTests
 
         var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory);
 
-        _gamePort.CallLog.Should().Equal("collect-inbox", "open-mystery-shards", "clan-check-in");
+        _gamePort.CallLog.Should().Equal("collect-inbox", "open-mystery-shards", "use-free-summons");
         var failed = run.Results[1];
         failed.Outcome.Should().Be(ChoreOutcome.Failed);
         failed.ErrorMessage.Should().Contain("connection reset");
@@ -66,7 +66,7 @@ public sealed class RunContinuesAfterFailureTests
 
         var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory);
 
-        _gamePort.CallLog.Should().Equal("collect-inbox", "open-mystery-shards", "clan-check-in");
+        _gamePort.CallLog.Should().Equal("collect-inbox", "open-mystery-shards", "use-free-summons");
         run.Results[0].Outcome.Should().Be(ChoreOutcome.Failed);
         run.Results[0].SnapshotPath.Should().BeNull();
         run.Results.Skip(1).Should().OnlyContain(r => r.Outcome == ChoreOutcome.Success);
@@ -82,6 +82,6 @@ public sealed class RunContinuesAfterFailureTests
         var act = () => _orchestrator.ExecuteRunAsync(Account(), _logDirectory, cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
-        _gamePort.CallLog.Should().NotContain("clan-check-in");
+        _gamePort.CallLog.Should().NotContain("use-free-summons");
     }
 }
