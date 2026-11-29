@@ -47,6 +47,9 @@ _Avoid_: Bank (the game's own name for the Shop), free packs
 **Buy Market shards**:
 Buy every Mystery and Ancient shard in the Market that is priced in silver; shards that cost gems are left alone.
 
+**Buy for the Market quest**:
+When today's Daily quests ask for Market purchases and the quest is still open after Buy Market shards, buy what it still needs from the Market: a shard when one is for sale, otherwise the cheapest item. Only items priced in silver, in unlocked slots; never anything that costs gems.
+
 **Open Mystery shards**:
 Summon from 3 Mystery shards, or from as many as there are when fewer. No other shard is opened.
 
