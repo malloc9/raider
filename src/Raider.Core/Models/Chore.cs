@@ -26,5 +26,7 @@ public enum ChoreType
     ClanCheckIn,
     CollectClanBossRewards,
     UseFreeSummons,
-    FightClanBoss
+    FightClanBoss,
+    PlayCampaign,
+    DoDailyQuests
 }
