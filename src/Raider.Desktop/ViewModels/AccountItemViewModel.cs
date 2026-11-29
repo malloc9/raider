@@ -20,12 +20,14 @@ public sealed partial class AccountItemViewModel : ObservableObject
         GameUserId = account.GameUserId;
         _displayName = account.DisplayName;
 
-        // Show every Chore; the ones in the Account's Routine are ticked, in Routine order first
-        var enabled = account.Routine.Chores;
-        var others = Routine.Default().Chores.Where(c => enabled.All(e => e.Type != c.Type));
-        Chores = new ObservableCollection<ChoreToggleViewModel>(
-            enabled.Select(c => new ChoreToggleViewModel(c, true, OnChoreToggled))
-                .Concat(others.Select(c => new ChoreToggleViewModel(c, false, OnChoreToggled))));
+        // Every Chore, grouped and in Run order (fixed by Raider); the ones in the Account's Routine are ticked
+        var enabled = account.Routine.Chores.Select(c => c.Type).ToHashSet();
+        Groups = Routine.Groups
+            .Select(g => new ChoreGroupViewModel(
+                g.Name,
+                g.Chores.Select(c => new ChoreToggleViewModel(c, enabled.Contains(c.Type), OnChoreToggled)).ToList()))
+            .ToList();
+        Chores = new ObservableCollection<ChoreToggleViewModel>(Groups.SelectMany(g => g.Chores));
 
         _status = "Idle";
     }
@@ -47,6 +49,19 @@ public sealed partial class AccountItemViewModel : ObservableObject
 
     public ObservableCollection<ChoreToggleViewModel> Chores { get; }
 
+    /// <summary>The Chores as the Routine shows them: in groups, in Run order.</summary>
+    public IReadOnlyList<ChoreGroupViewModel> Groups { get; }
+
+    /// <summary>How many Chores are on, for the collapsed Routine's header.</summary>
+    public string RoutineSummary => $"Routine: {Chores.Count(c => c.IsEnabled)} of {Chores.Count} Chores on";
+
+    /// <summary>Whether this Account's Chore list is shown; collapsed by default so many Accounts fit.</summary>
+    [ObservableProperty]
+    private bool _isRoutineExpanded;
+
+    /// <summary>Set while Select all / Deselect all switch many Chores, so the Routine is saved once.</summary>
+    private bool _bulkChange;
+
     [ObservableProperty]
     private string _status;
 
@@ -54,10 +69,45 @@ public sealed partial class AccountItemViewModel : ObservableObject
         Id,
         PlariumLogin,
         DisplayName,
+        // In Run order: Chores is built from Routine.Groups
         new Routine(Chores.Where(c => c.IsEnabled).Select(c => c.Chore).ToList()),
         GameUserId);
 
-    private void OnChoreToggled() => _routineChanged();
+    private void OnChoreToggled()
+    {
+        if (_bulkChange)
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(RoutineSummary));
+        _routineChanged();
+    }
+
+    [RelayCommand]
+    private void SelectAll() => SetAll(true);
+
+    [RelayCommand]
+    private void DeselectAll() => SetAll(false);
+
+    private void SetAll(bool enabled)
+    {
+        _bulkChange = true;
+        try
+        {
+            foreach (var chore in Chores)
+            {
+                chore.IsEnabled = enabled;
+            }
+        }
+        finally
+        {
+            _bulkChange = false;
+        }
+
+        OnPropertyChanged(nameof(RoutineSummary));
+        _routineChanged();
+    }
 
     [RelayCommand]
     private void Rename()
@@ -66,6 +116,22 @@ public sealed partial class AccountItemViewModel : ObservableObject
         // This command exists for the button binding
         _routineChanged();
     }
+}
+
+/// <summary>
+/// One group of Chores in an Account's Routine (Collect, Battles, Rewards, ...).
+/// </summary>
+public sealed class ChoreGroupViewModel
+{
+    public ChoreGroupViewModel(string name, IReadOnlyList<ChoreToggleViewModel> chores)
+    {
+        Name = name;
+        Chores = chores;
+    }
+
+    public string Name { get; }
+
+    public IReadOnlyList<ChoreToggleViewModel> Chores { get; }
 }
 
 /// <summary>

@@ -163,19 +163,8 @@
                                             <TextBlock Text="{Binding Status}" FontSize="12" Foreground="Gray" />
                                         </StackPanel>
                                     </DockPanel>
-                                    <!-- This Account's Routine -->
-                                    <ItemsControl ItemsSource="{Binding Chores}" Margin="0,4,0,0">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type vm:ChoreToggleViewModel}">
-                                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsEnabled}" Margin="0,0,12,0" FontSize="12" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <!-- This Account's Routine: grouped, in Run order -->
+                                    <local:RoutineEditor Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

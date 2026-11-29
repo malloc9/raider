@@ -56,7 +56,8 @@ public sealed class RunOrchestrator
 
         var results = new List<ChoreResult>();
 
-        foreach (var chore in account.Routine.Chores)
+        // Always in Run order: the order is fixed by Raider, not by how the Routine was saved
+        foreach (var chore in account.Routine.RunOrder())
         {
             var choreStartedAt = DateTimeOffset.UtcNow;
             _logger.LogInformation("Executing chore {ChoreId} ({ChoreName})", chore.Id, chore.Name);

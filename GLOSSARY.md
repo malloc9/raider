@@ -17,7 +17,7 @@ One self-contained piece of routine in-game work, such as claiming playtime rewa
 _Avoid_: Task, job, feature, action
 
 **Routine**:
-The ordered list of Chores configured for one Account.
+The Chores switched on for one Account. They always run in the same order, set by Raider and grouped as Collect, Market and summons, Champions, Battles, then Rewards. The order in which they were switched on or saved doesn't matter. Daily quests and quest rewards are claimed last, after everything that makes progress on them.
 _Avoid_: Daily, script, macro
 
 **Run**:
