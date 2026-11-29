@@ -57,9 +57,10 @@ internal static class Screens
     /// <summary>
     /// Opens a screen the way the game's own buttons and quest shortcuts do:
     /// <c>AppViewModel.Instance.Routing.Open(ViewKey, null)</c>. <paramref name="viewKey"/> is a
-    /// <c>Client.ViewModel.DTO.ViewKey</c> name, such as "ArenaDialog".
+    /// <c>Client.ViewModel.DTO.ViewKey</c> name, such as "ArenaDialog". Some dialogs need their <c>State</c> to show
+    /// anything (the Clan Boss list opens empty without one).
     /// </summary>
-    public static void Open(string viewKey)
+    public static void Open(string viewKey, object? state = null)
     {
         const System.Reflection.BindingFlags anyStatic = System.Reflection.BindingFlags.Public
             | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
@@ -79,7 +80,7 @@ internal static class Screens
 
         var keyType = GameAccess.FindGameType("Client.ViewModel.DTO.ViewKey")
             ?? throw new GameMemberMissingException("type Client.ViewModel.DTO.ViewKey");
-        Call(routing, "Open", Enum.Parse(keyType, viewKey), null);
+        Call(routing, "Open", Enum.Parse(keyType, viewKey), state);
     }
 
     /// <summary>The game's message box (errors such as "opponent already defeated", confirmations).</summary>

@@ -29,7 +29,10 @@ internal sealed class ChoreExecutor
             { "PlayClassicArena", new PlayClassicArenaChoreHandler() },
             { "PlayTagTeamArena", new PlayTagTeamArenaChoreHandler() },
             { "CollectGemMine", new CollectGemMineChoreHandler() },
-            { "ClanCheckIn", new ClanCheckInChoreHandler() }
+            { "ClanCheckIn", new ClanCheckInChoreHandler() },
+            { "CollectClanBossRewards", new CollectClanBossRewardsChoreHandler() },
+            { "UseFreeSummons", new UseFreeSummonsChoreHandler() },
+            { "FightClanBoss", new FightClanBossChoreHandler() }
         };
     }
 

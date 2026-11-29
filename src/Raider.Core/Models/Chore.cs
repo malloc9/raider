@@ -23,5 +23,8 @@ public enum ChoreType
     PlayClassicArena,
     PlayTagTeamArena,
     CollectGemMine,
-    ClanCheckIn
+    ClanCheckIn,
+    CollectClanBossRewards,
+    UseFreeSummons,
+    FightClanBoss
 }
