@@ -71,3 +71,8 @@ Probed live on build 11.95.0 (2026-11-29), for Fight Clan Boss.
 - Issuing `OpenShardsCmd(ShardTypeId.Mystery, 1)` directly is rejected by the game server, every time.
 - The Portal works: `Routing.Open(ViewKey.PortalDialog)` opens `PortalDialogContext` on its Summon tab (`Current` is Summon). On `_summonTab` (SummonTabContext), `SelectShardTypeId(1)` selects Mystery shards, which `_selectedShardTypeId` confirms, and `SingleSummon()` summons one.
 - A summon is done once the shard count has gone down and the Portal's `_uiBlocked` is false again. `PortalDialogContext.Close()` leaves the Portal.
+
+## Market slots after a purchase: findings (build 11.95)
+
+- A bought item moves from `UserMagicShopData.Items` to `PurchasedItems` but keeps its slot. Item ids follow slot order (0 to 11). Counting `Items` alone after a purchase shifts a locked-slot item into the unlocked range, and the game server then rejects `BuyMagicShopItemCmd` for it. Raider counts the slots over both lists, in id order.
+- A rejected command gives no reason in its `IfError` callback. The overloads are `IfError(Action)` and `IfError(Action<INotifyingCmd>)`; the second hands over the command, not an exception. Raider reads the reason from the command's `Response` error fields and from the message box Raid shows.
