@@ -101,12 +101,6 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
     private static async Task<ChoreHandlerResult> SummonAll(int count, Action<object> report, CancellationToken token)
     {
         var log = RaiderPlugin.Log;
-        var problem = await OpenPortal(token);
-        if (problem != null)
-        {
-            return new ChoreHandlerResult(false, problem);
-        }
-
         var summoned = 0;
         string? stopped = null;
         for (var n = 1; n <= count; n++)
@@ -118,40 +112,10 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
                 break;
             }
 
-            var before = await MainThread.RunAsync(MysteryShards);
-            if (before <= 0)
+            var problem = await SummonOneAsync(token);
+            if (problem != null)
             {
-                stopped = "no Mystery shard left";
-                break;
-            }
-
-            var start = await MainThread.RunAsync(() =>
-            {
-                var summonTab = SummonTab();
-                if (summonTab == null)
-                {
-                    return "the Portal's Summon tab is not open";
-                }
-
-                Call(summonTab, "SelectShardTypeId", MysteryShard);
-                if (Convert.ToInt32(Screens.Value(summonTab, "_selectedShardTypeId")) != MysteryShard)
-                {
-                    return "the Portal did not select the Mystery shard";
-                }
-
-                Call(summonTab, "SingleSummon");
-                return null;
-            });
-            if (start != null)
-            {
-                stopped = start;
-                break;
-            }
-
-            var result = await WaitForSummon(before, token);
-            if (result != null)
-            {
-                stopped = result;
+                stopped = problem;
                 break;
             }
 
@@ -181,6 +145,53 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
             gemsCollected = 0
         });
     }
+
+    /// <summary>
+    /// Summons once from a Mystery shard in the Portal (Summon x1), opening the Portal when it is not open, and waits
+    /// for the summon to finish. Null when done, otherwise why not. Also used by Level up champions to get food.
+    /// </summary>
+    internal static async Task<string?> SummonOneAsync(CancellationToken token)
+    {
+        if (await MainThread.RunAsync(() => SummonTab() == null))
+        {
+            var opened = await OpenPortal(token);
+            if (opened != null)
+            {
+                return opened;
+            }
+        }
+
+        var before = await MainThread.RunAsync(MysteryShards);
+        if (before <= 0)
+        {
+            return "no Mystery shard left";
+        }
+
+        var start = await MainThread.RunAsync(() =>
+        {
+            var summonTab = SummonTab();
+            if (summonTab == null)
+            {
+                return "the Portal's Summon tab is not open";
+            }
+
+            Call(summonTab, "SelectShardTypeId", MysteryShard);
+            if (Convert.ToInt32(Screens.Value(summonTab, "_selectedShardTypeId")) != MysteryShard)
+            {
+                return "the Portal did not select the Mystery shard";
+            }
+
+            Call(summonTab, "SingleSummon");
+            return null;
+        });
+        return start ?? await WaitForSummon(before, token);
+    }
+
+    /// <summary>Closes the Portal and what a summon opened on top, when open.</summary>
+    internal static Task ClosePortalAsync() => ClosePortal();
+
+    /// <summary>How many Mystery shards the player has (main thread).</summary>
+    internal static int MysteryShardCount() => MysteryShards();
 
     /// <summary>
     /// Waits until the shard count went down and the Portal is free again, closing what the summon opens on top;

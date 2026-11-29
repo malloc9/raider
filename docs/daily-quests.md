@@ -33,7 +33,7 @@ The list grows with Raider. When a Chore learns a new kind of Daily quest, updat
 | DefeatDungeonBoss | Defeat Dungeon bosses | not yet |
 | UpgradeArtifacts | Upgrade artifacts | not yet |
 | UpgradeArtifactsToSpecificLevel | Upgrade an artifact to a level | not yet |
-| LevelUpHero | Level up champions | Level up champions (feeds 1★ Common food champions only) |
+| LevelUpHero | Level up champions | Level up champions (feeds 1★ Common food champions only; with no food, summons Mystery shards for some, at most 10 a Run) |
 | RankUpHero | Rank up a champion | not yet |
 | AscendHero | Ascend a champion | not yet |
 | AscendHeroToSpecificGrade | Ascend a champion to a grade | not yet |
