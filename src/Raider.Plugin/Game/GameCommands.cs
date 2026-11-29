@@ -41,6 +41,7 @@ internal static class GameCommands
         var started = DateTime.UtcNow;
 
         CommandResult? notStarted;
+        object? sent = null;
         try
         {
             notStarted = await MainThread.RunAsync(() =>
@@ -55,8 +56,10 @@ internal static class GameCommands
                     ?? throw new GameMemberMissingException($"command type {commandTypeName}");
                 var command = New(type, args);
                 Call(command, "IfOk", ToIl2CppAction(() => answer.TrySetResult(CommandResult.Ok())));
+                // The callback has no reason; the command's server response is read for it below
                 Call(command, "IfError", ToIl2CppAction(() =>
                     answer.TrySetResult(CommandResult.Failed($"the game server rejected {shortName}"))));
+                sent = command;
                 Call(command, "IfCancelled", ToIl2CppAction(() =>
                     answer.TrySetResult(CommandResult.Failed($"the game cancelled {shortName}"))));
                 Call(command, "Execute");
@@ -90,12 +93,74 @@ internal static class GameCommands
         }
 
         var result = await answer.Task;
+        if (!result.Succeeded && sent != null)
+        {
+            // Raid shows the reason in its own message box a moment later, and the response may carry an error code
+            await Task.Delay(TimeSpan.FromSeconds(1.5));
+            var reason = await MainThread.RunAsync(() => Reason(sent));
+            if (reason != null)
+            {
+                result = result with { Error = $"{result.Error} ({reason})" };
+            }
+        }
+
         log.Log(result.Succeeded ? LogLevel.Info : LogLevel.Warning,
             $"{description}: {(result.Succeeded ? "ok" : result.Error)}");
         return result;
     }
 
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+
+    /// <summary>The game's exception, as "Type: message" (its error code is usually in either).</summary>
+    /// <summary>
+    /// Why the game rejected a command, as far as it says (main thread): error fields of the command's server
+    /// response, and the text of the message box Raid shows for it (left open for the player). Null when neither says.
+    /// </summary>
+    private static string? Reason(object command)
+    {
+        var parts = new List<string>();
+        try
+        {
+            var real = AsRealType(command);
+            if (Get(real, "Response") is { } response)
+            {
+                foreach (var property in response.GetType().GetProperties())
+                {
+                    if (property.GetIndexParameters().Length == 0
+                        && (property.Name.Contains("Error") || property.Name.Contains("Code") || property.Name.Contains("Message"))
+                        && property.GetValue(response) is { } value)
+                    {
+                        parts.Add($"{property.Name}={value}");
+                    }
+                }
+            }
+
+            if (Get(real, "ErrorSource") is { } source)
+            {
+                parts.Add($"ErrorSource={source}");
+            }
+        }
+        catch (Exception ex)
+        {
+            parts.Add($"response unreadable: {ex.GetBaseException().Message}");
+        }
+
+        try
+        {
+            if (Screens.Find(Screens.Active(), Screens.MessageBoxType) is { } box)
+            {
+                var title = Screens.Value(box, "_titleText")?.ToString();
+                var message = Screens.Value(box, "_mainMessage")?.ToString();
+                parts.Add($"Raid says: {string.Join(": ", new[] { title, message }.Where(t => !string.IsNullOrWhiteSpace(t)))}");
+            }
+        }
+        catch (Exception ex)
+        {
+            parts.Add($"message box unreadable: {ex.GetBaseException().Message}");
+        }
+
+        return parts.Count == 0 ? null : string.Join("; ", parts);
+    }
 }
 
 /// <summary>What happened to one game command.</summary>
