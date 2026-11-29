@@ -50,3 +50,12 @@ Probed live on build 11.95.0 (2026-11-29), for Fight Clan Boss.
 
 - `Bosses.MaxUnlockedId` and `Bosses.MaxQuickBattleBossAvailable` (`Nullable<AllianceBossTypeId>`) both read as Easy through the interop, whatever they hold (the raw `value` field reads garbage). The list entries are the reliable source.
 - Clan Boss keys: `Account.ResourceCount(ResourceTypeId.AllianceBossKey = 300)`.
+
+## Campaign screens: findings (build 11.95)
+
+- Team selection for a stage opens with `Routing.Open(ViewKey.HeroesSelectionDialogToStory, HeroesSelectionPveDialogContext.State { StageId })`, the same way a quest's Go button opens it. The last team used is already in place, and `StartBattleClick()` starts the battle.
+- A stage's id comes from `StaticStageData.BuildStageId(AreaTypeId.Story, RegionTypeId, DifficultyId, number)`. This method is **static**, which `Il2CppReflection.Call` does not look for. `StaticStageData.StageIds(region, difficulty)` throws "Collection was modified" when it is enumerated.
+- The player's results are on `UserWrapper.Stages`: `IsPassed(stageId)` and `GetStars(stageId)`.
+- The result screen is `BattleFinishStorylineDialogContext`. `OnQuickRestartPressed()` replays the stage, and `Close()` returns to the Campaign map.
+- A stage that drops a champion the player collects (Hard 9-7, Spiritwalker) opens `HeroTypeInfoOverlayContext` after the battle, on top of the result screen. Until its `Close()` is called, the result screen doesn't show.
+- A Daily quest's progress is `QuestState.Completions[i].Periodic.CurrentPoints`. It can read 0 even when the quest is already Completed.

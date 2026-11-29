@@ -22,6 +22,7 @@ internal static class DailyQuestCatalog
     }
 
     private static readonly string[] NotYet = Array.Empty<string>();
+    private static readonly string[] PlayCampaign = { "Play Campaign" };
 
     public static readonly IReadOnlyList<Entry> Entries = new Entry[]
     {
@@ -32,9 +33,9 @@ internal static class DailyQuestCatalog
         new("CompleteQuests", "Complete other quests", new[] { "Claim quests", "Do Daily quests" }),
         new("CollectFreeShard", "Collect a free shard", NotYet),
         new("PerformPack", "Take a Shop pack", NotYet),
-        new("UseEnergy", "Spend energy", NotYet),
-        new("ClearScenario", "Beat Campaign stages", NotYet),
-        new("DefeatStoryBoss", "Defeat Campaign bosses", NotYet),
+        new("UseEnergy", "Spend energy", PlayCampaign),
+        new("ClearScenario", "Beat Campaign stages", PlayCampaign),
+        new("DefeatStoryBoss", "Defeat Campaign bosses", PlayCampaign),
         new("DefeatDungeonBoss", "Defeat Dungeon bosses", NotYet),
         new("UpgradeArtifacts", "Upgrade artifacts", NotYet),
         new("UpgradeArtifactsToSpecificLevel", "Upgrade an artifact to a level", NotYet),

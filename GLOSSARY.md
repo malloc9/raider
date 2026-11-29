@@ -72,6 +72,9 @@ Once Tag Team Arena is unlocked for the Account (its required level reached), fi
 Use every Clan Boss key on a quick battle against the highest unlocked Clan Boss difficulty where Raid offers quick battle, with the last team used. Played on the Clan Boss screens, like Play Classic Arena; Raid is busy until the Chore ends.
 
 
+**Play Campaign**:
+When today's Daily quests ask for Campaign stages, Campaign bosses or spending energy, replay the hardest Campaign boss stage already beaten with 3 stars, on Auto with the last team, until those quests are done. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Classic Arena.
+
 **Do Daily quests**:
 Read today's Daily quests, claim the completed ones, and list each one still open with the Chores that work on it, or say Raider can't do it yet. Runs last, after every other Chore. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.
 _Avoid_: Daily tasks

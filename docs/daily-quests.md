@@ -25,9 +25,9 @@ The list grows with Raider. When a Chore learns a new kind of Daily quest, updat
 | CompleteQuests | Complete other quests | Claim quests, Do Daily quests |
 | CollectFreeShard | Collect a free shard | not yet |
 | PerformPack | Take a Shop pack | not yet |
-| UseEnergy | Spend energy | not yet |
-| ClearScenario | Beat Campaign stages | not yet |
-| DefeatStoryBoss | Defeat Campaign bosses | not yet |
+| UseEnergy | Spend energy | Play Campaign |
+| ClearScenario | Beat Campaign stages | Play Campaign |
+| DefeatStoryBoss | Defeat Campaign bosses | Play Campaign |
 | DefeatDungeonBoss | Defeat Dungeon bosses | not yet |
 | UpgradeArtifacts | Upgrade artifacts | not yet |
 | UpgradeArtifactsToSpecificLevel | Upgrade an artifact to a level | not yet |
