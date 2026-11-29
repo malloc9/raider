@@ -57,6 +57,8 @@ public sealed record Routine(
         new Chore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards),
         new Chore("level-up-champions", "Level up champions", ChoreType.LevelUpChampions),
         new Chore("upgrade-artifacts", "Upgrade artifacts", ChoreType.UpgradeArtifacts),
+        // Before Play Campaign: Dungeon battles spend energy too, so they count for the energy quest first
+        new Chore("play-dungeons", "Play Dungeons", ChoreType.PlayDungeons),
         new Chore("play-campaign", "Play Campaign", ChoreType.PlayCampaign),
     };
 

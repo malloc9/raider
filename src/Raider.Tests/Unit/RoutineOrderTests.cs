@@ -82,6 +82,6 @@ public sealed class RoutineOrderTests
 
         // The saved Open Mystery shards runs once, as a step of Do Daily quests
         gamePort.CallLog.Should().Equal(
-            "buy-for-market-quest", "open-mystery-shards", "level-up-champions", "upgrade-artifacts", "play-campaign", "do-daily-quests", "claim-quests");
+            "buy-for-market-quest", "open-mystery-shards", "level-up-champions", "upgrade-artifacts", "play-dungeons", "play-campaign", "do-daily-quests", "claim-quests");
     }
 }

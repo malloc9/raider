@@ -36,7 +36,7 @@ internal static class DailyQuestCatalog
         new("UseEnergy", "Spend energy", PlayCampaign),
         new("ClearScenario", "Beat Campaign stages", PlayCampaign),
         new("DefeatStoryBoss", "Defeat Campaign bosses", PlayCampaign),
-        new("DefeatDungeonBoss", "Defeat Dungeon bosses", NotYet),
+        new("DefeatDungeonBoss", "Defeat Dungeon bosses", new[] { "Play Dungeons" }),
         new("UpgradeArtifacts", "Upgrade artifacts", new[] { "Upgrade artifacts" }),
         new("UpgradeArtifactsToSpecificLevel", "Upgrade an artifact to a level", NotYet),
         new("LevelUpHero", "Level up champions", new[] { "Level up champions" }),

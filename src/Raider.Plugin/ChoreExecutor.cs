@@ -36,6 +36,7 @@ internal sealed class ChoreExecutor
             { "BuyForMarketQuest", new BuyForMarketQuestChoreHandler() },
             { "UpgradeArtifacts", new UpgradeArtifactsChoreHandler() },
             { "LevelUpChampions", new LevelUpChampionsChoreHandler() },
+            { "PlayDungeons", new PlayDungeonsChoreHandler() },
             { "PlayCampaign", new PlayCampaignChoreHandler() },
             { "DoDailyQuests", new DoDailyQuestsChoreHandler() }
         };
