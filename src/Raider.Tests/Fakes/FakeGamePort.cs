@@ -23,6 +23,11 @@ public sealed class FakeGamePort : IGamePort
     /// </summary>
     public void SetChoreResult(Chore chore, ChoreExecutionResult result) => _choreResults[chore] = result;
 
+    private readonly Dictionary<Chore, Exception> _choreExceptions = new();
+
+    /// <summary>Makes executing <paramref name="chore"/> throw, like a broken connection would.</summary>
+    public void SetChoreException(Chore chore, Exception exception) => _choreExceptions[chore] = exception;
+
     /// <summary>
     /// Sets the game state JSON to return.
     /// </summary>
@@ -44,6 +49,11 @@ public sealed class FakeGamePort : IGamePort
     public Task<ChoreExecutionResult> ExecuteChoreAsync(Chore chore, CancellationToken cancellationToken = default)
     {
         CallLog.Add(chore.Id);
+
+        if (_choreExceptions.TryGetValue(chore, out var exception))
+        {
+            throw exception;
+        }
 
         if (_choreResults.TryGetValue(chore, out var result))
         {
