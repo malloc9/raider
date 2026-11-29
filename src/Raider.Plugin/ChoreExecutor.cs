@@ -31,7 +31,8 @@ internal sealed class ChoreExecutor
             { "CollectGemMine", new CollectGemMineChoreHandler() },
             { "ClanCheckIn", new ClanCheckInChoreHandler() },
             { "CollectClanBossRewards", new CollectClanBossRewardsChoreHandler() },
-            { "UseFreeSummons", new UseFreeSummonsChoreHandler() }
+            { "UseFreeSummons", new UseFreeSummonsChoreHandler() },
+            { "FightClanBoss", new FightClanBossChoreHandler() }
         };
     }
 

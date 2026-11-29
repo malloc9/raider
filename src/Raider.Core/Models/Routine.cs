@@ -26,5 +26,6 @@ public sealed record Routine(
         // Last: they take minutes and keep Raid busy on the arena screens
         new Chore("play-classic-arena", "Play Classic Arena", ChoreType.PlayClassicArena),
         new Chore("play-tag-team-arena", "Play Tag Team Arena", ChoreType.PlayTagTeamArena),
+        new Chore("fight-clan-boss", "Fight Clan Boss", ChoreType.FightClanBoss),
     });
 }

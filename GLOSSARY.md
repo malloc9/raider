@@ -67,3 +67,6 @@ Fight each Classic Arena opponent not fought yet, one by one, on Auto with the l
 
 **Play Tag Team Arena**:
 Once Tag Team Arena is unlocked for the Account (its required level reached), fight each Tag Team Arena opponent not fought yet, on Auto with the last three teams, win or lose, while Tag Team Arena tokens last; but only where at least 2 of the 3 teams have more team power than the enemy team they face (team 1 against team 1, 2 against 2, 3 against 3). Other opponents are skipped. Free refresh only, never a paid one. Real battles, like Play Classic Arena.
+
+**Fight Clan Boss**:
+Use every Clan Boss key on a quick battle against the highest unlocked Clan Boss difficulty where Raid offers quick battle, with the last team used. Played on the Clan Boss screens, like Play Classic Arena; Raid is busy until the Chore ends.

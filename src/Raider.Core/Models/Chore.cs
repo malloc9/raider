@@ -25,5 +25,6 @@ public enum ChoreType
     CollectGemMine,
     ClanCheckIn,
     CollectClanBossRewards,
-    UseFreeSummons
+    UseFreeSummons,
+    FightClanBoss
 }
