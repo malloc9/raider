@@ -19,6 +19,7 @@ public enum ChoreType
     CollectInbox,
     ClaimFreeShopOffers,
     BuyMarketShards,
+    OpenMysteryShards,
     PlayClassicArena,
     PlayTagTeamArena,
     CollectGemMine,

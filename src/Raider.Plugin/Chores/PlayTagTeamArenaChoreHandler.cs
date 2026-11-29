@@ -17,6 +17,8 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// <c>StartBattle()</c>; otherwise the dialog is closed. The three rounds play on Auto, then the result dialogs
 /// (<c>BattleFinishArena3x3DialogContext</c>, <c>BattleFinishArena3x3RewardDialogContext</c>) are closed.
 /// </para>
+/// <para>Only when Tag Team Arena is unlocked for the account (<see cref="LockedReason"/>); otherwise the Chore has
+/// nothing to do.</para>
 /// <para>Runs as a job; parameters as Play Classic Arena: <c>dryRun</c>, <c>maxFights</c> (0 only opens the list).</para>
 /// </summary>
 internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
@@ -51,6 +53,14 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             return new ChoreHandlerResult(false, "No player is logged in to the game yet");
         }
 
+        // Only once the player has unlocked Tag Team Arena; until then there is nothing to do, not a failure
+        var locked = await MainThread.RunAsync(LockedReason);
+        if (locked != null)
+        {
+            RaiderPlugin.Log.LogInfo($"{ChoreName}: nothing to do ({locked})");
+            return new ChoreHandlerResult(true, null, new { outcome = "NothingToDo", reason = "TagTeamArenaLocked", details = locked, gemsCollected = 0 });
+        }
+
         if (Flag(parameters, "dryRun"))
         {
             return await MainThread.RunAsync(DryRun);
@@ -58,6 +68,30 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
 
         var maxFights = Number(parameters, "maxFights") ?? int.MaxValue;
         return ChoreJobs.Start(ChoreName, JobLimit, (report, token) => FightAll(maxFights, report, token));
+    }
+
+    /// <summary>
+    /// Why Tag Team Arena cannot be played yet, or null when it is unlocked: the game must have it on
+    /// (<c>Arena3x3.IsEnabled</c>, <c>StaticData.Arena3X3Data.Settings.Enabled</c>) and the account must have reached
+    /// its <c>RequiredLevel</c>.
+    /// </summary>
+    private static string? LockedReason()
+    {
+        var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("the game has no logged-in player state");
+        if (!Convert.ToBoolean(Get(GetRequired(userWrapper, "Arena3x3"), "IsEnabled")))
+        {
+            return "Tag Team Arena is not enabled for this account";
+        }
+
+        var settings = GetRequired(GetRequired(GetRequired(GameAccess.GetAppModel()!, "StaticData"), "Arena3X3Data"), "Settings");
+        if (!Convert.ToBoolean(Get(settings, "Enabled")))
+        {
+            return "Tag Team Arena is switched off in the game";
+        }
+
+        var required = Convert.ToInt32(Get(settings, "RequiredLevel"));
+        var level = Convert.ToInt32(Get(GetRequired(userWrapper, "Account"), "Level"));
+        return level < required ? $"Tag Team Arena unlocks at level {required} (this account is level {level})" : null;
     }
 
     /// <summary>What a Run would look at now, without touching the game. Own team powers show on team selection only.</summary>

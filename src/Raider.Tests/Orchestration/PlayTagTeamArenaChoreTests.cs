@@ -38,6 +38,7 @@ public sealed class PlayTagTeamArenaChoreTests
     [Theory]
     [InlineData("no Tag Team Arena tokens left (0)")]
     [InlineData("every listed opponent has been fought or skipped; free refresh in 3h")]
+    [InlineData("TagTeamArenaLocked")]
     public async Task PlayTagTeamArena_NothingToFight_IsSuccess(string reason)
     {
         var account = TestDataBuilder.CreateAccount(routine: TestDataBuilder.CreateRoutine(_chore));
