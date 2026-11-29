@@ -59,3 +59,9 @@ Probed live on build 11.95.0 (2026-11-29), for Fight Clan Boss.
 - The result screen is `BattleFinishStorylineDialogContext`. `OnQuickRestartPressed()` replays the stage, and `Close()` returns to the Campaign map.
 - A stage that drops a champion the player collects (Hard 9-7, Spiritwalker) opens `HeroTypeInfoOverlayContext` after the battle, on top of the result screen. Until its `Close()` is called, the result screen doesn't show.
 - A Daily quest's progress is `QuestState.Completions[i].Periodic.CurrentPoints`. It can read 0 even when the quest is already Completed.
+
+## Champion level-up: findings (build 11.95)
+
+- `LevelUpHeroCmd(int heroId, Il2CppStructArray<int> heroMaterialIds, Il2CppStructArray<BlackMarketItemId> bmiMaterialIds, bool isFastFeeding, bool deactivateArtifacts)` feeds the material champions to the hero, as the Tavern does. The second array holds XP brews and must be of the game's `BlackMarketItemId` type, even when it is empty. IL2CPP arrays are made on the main thread.
+- Champions are `UserWrapper.Heroes.GetInventoryHeroes()` (Hero: `Grade`, `Level`, `Locked`, `InInventory`, `InStorage`, `InBathhouse`, `Marker`, `Type.Rarity`). `PresetsWithHero(id)` lists a champion's team presets, and `Heroes.ArtifactData.ArtifactDataByHeroId[id].ArtifactIdByKind` lists what it wears.
+- The LevelUpHero Daily quest counts levels gained. One 1★ level-1 food champion fed to a 1★ level-1 champion completed a quest that needed 3.

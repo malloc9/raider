@@ -72,6 +72,10 @@ Once Tag Team Arena is unlocked for the Account (its required level reached), fi
 Use every Clan Boss key on a quick battle against the highest unlocked Clan Boss difficulty where Raid offers quick battle, with the last team used. Played on the Clan Boss screens, like Play Classic Arena; Raid is busy until the Chore ends.
 
 
+**Level up champions**:
+When today's Daily quests ask for champion level-ups, feed food champions to another 1★ Common champion, one at a time, until the quest is done; at most 5 a Run. Food is only a 1★ Common champion at level 1 that is not locked, in the main inventory, unmarked, in no team preset and wearing no artifact. The fed champions are gone for good.
+_Avoid_: Tavern
+
 **Play Campaign**:
 When today's Daily quests ask for Campaign stages, Campaign bosses or spending energy, replay the hardest Campaign boss stage already beaten with 3 stars, on Auto with the last team, until those quests are done. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Classic Arena.
 
