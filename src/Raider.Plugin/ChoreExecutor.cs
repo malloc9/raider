@@ -34,6 +34,7 @@ internal sealed class ChoreExecutor
             { "UseFreeSummons", new UseFreeSummonsChoreHandler() },
             { "FightClanBoss", new FightClanBossChoreHandler() },
             { "BuyForMarketQuest", new BuyForMarketQuestChoreHandler() },
+            { "UpgradeArtifacts", new UpgradeArtifactsChoreHandler() },
             { "LevelUpChampions", new LevelUpChampionsChoreHandler() },
             { "PlayCampaign", new PlayCampaignChoreHandler() },
             { "DoDailyQuests", new DoDailyQuestsChoreHandler() }

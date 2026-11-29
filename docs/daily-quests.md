@@ -8,7 +8,7 @@ The **Do Daily quests** Chore runs after the other Chores (only Claim quests com
 Chores have done what they can for today's quests. It then:
 
 - runs its steps, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards,
-  Level up champions, Play Campaign (they are not switched on one by one in the Routine),
+  Level up champions, Upgrade artifacts, Play Campaign (they are not switched on one by one in the Routine),
 - reads today's Daily quests,
 - claims every completed one,
 - lists every one still open, along with the Chores that work on it, or says Raider can't do it yet.
@@ -31,7 +31,7 @@ The list grows with Raider. When a Chore learns a new kind of Daily quest, updat
 | ClearScenario | Beat Campaign stages | Play Campaign |
 | DefeatStoryBoss | Defeat Campaign bosses | Play Campaign |
 | DefeatDungeonBoss | Defeat Dungeon bosses | not yet |
-| UpgradeArtifacts | Upgrade artifacts | not yet |
+| UpgradeArtifacts | Upgrade artifacts | Upgrade artifacts (an unworn artifact, cheapest first; silver; at most 10 a Run) |
 | UpgradeArtifactsToSpecificLevel | Upgrade an artifact to a level | not yet |
 | LevelUpHero | Level up champions | Level up champions (feeds 1★ Common food champions only; with no food, summons Mystery shards for some, at most 10 a Run) |
 | RankUpHero | Rank up a champion | not yet |
