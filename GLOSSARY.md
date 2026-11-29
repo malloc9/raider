@@ -76,7 +76,7 @@ Use every Clan Boss key on a quick battle against the highest unlocked Clan Boss
 
 
 **Level up champions**:
-A step of Do Daily quests. When today's Daily quests ask for champion level-ups, feed food champions to another 1★ Common champion, one at a time, until the quest is done; at most 5 a Run. Food is only a 1★ Common champion at level 1 that is not locked, in the main inventory, unmarked, in no team preset and wearing no artifact. The fed champions are gone for good.
+A step of Do Daily quests. When today's Daily quests ask for champion level-ups, feed food champions to another 1★ Common champion, one at a time, until the quest is done; at most 5 a Run. Food is only a 1★ Common champion at level 1 that is not locked, in the main inventory, unmarked, in no team preset and wearing no artifact. When there is no food (or no champion to level), summon from Mystery shards in the Portal, one at a time, until there is; at most 10 summons a Run, and a summoned champion that is not 1★ Common is kept. The fed champions are gone for good.
 _Avoid_: Tavern
 
 **Play Campaign**:
