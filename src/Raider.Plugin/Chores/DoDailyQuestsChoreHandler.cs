@@ -18,6 +18,7 @@ using static Raider.Plugin.Game.Il2CppReflection;
 internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
 {
     private const string ClaimPeriodic = "Client.Model.Gameplay.Quests.Commands.ClaimPeriodicQuestRewardCmd";
+    private const string CompleteTheOthers = "PerformPack";
 
     public Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters) =>
         ChoreRun.ExecuteAsync("Do Daily quests", parameters, Plan);
@@ -42,6 +43,17 @@ internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
             .Select(q => new PlannedCommand(ClaimPeriodic, new object?[] { q.QuestId },
                 new { q.QuestId, q.Kind, q.Description }, () => Recheck(q.QuestId)))
             .ToList();
+
+        // "Complete the other Daily quests" (PerformPack) completes only once every other one is claimed, so when
+        // the claims above finish the rest, it is claimed right after them; its recheck skips it otherwise
+        var pack = quests.FirstOrDefault(q => q.Kind == CompleteTheOthers && q.State is "New" or "Active");
+        if (commands.Count > 0 && pack != null
+            && quests.Where(q => q.QuestId != pack.QuestId).All(q => q.State is "Completed" or "Closed"))
+        {
+            commands.Add(new PlannedCommand(ClaimPeriodic, new object?[] { pack.QuestId },
+                new { pack.QuestId, pack.Kind, pack.Description }, () => Recheck(pack.QuestId)));
+        }
+
         return commands.Count == 0 ? ChorePlan.Nothing("NothingToClaim", details) : new ChorePlan(commands, "", details);
     }
 

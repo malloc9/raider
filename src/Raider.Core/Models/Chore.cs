@@ -29,5 +29,6 @@ public enum ChoreType
     FightClanBoss,
     PlayCampaign,
     LevelUpChampions,
+    BuyForMarketQuest,
     DoDailyQuests
 }

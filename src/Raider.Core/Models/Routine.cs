@@ -17,6 +17,8 @@ public sealed record Routine(
         new Chore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
         new Chore("claim-free-shop-offers", "Claim free Shop offers", ChoreType.ClaimFreeShopOffers),
         new Chore("buy-market-shards", "Buy Market shards", ChoreType.BuyMarketShards),
+        // Only when the Market Daily quest is still open after Buy Market shards
+        new Chore("buy-for-market-quest", "Buy for the Market quest", ChoreType.BuyForMarketQuest),
         // After the shard Chores, so shards taken or bought this Run can be opened
         new Chore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards),
         new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
