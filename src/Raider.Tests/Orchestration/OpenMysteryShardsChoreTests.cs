@@ -30,9 +30,14 @@ public sealed class OpenMysteryShardsChoreTests
     }
 
     [Fact]
-    public void DefaultRoutine_IncludesOpenMysteryShards()
+    public void OpenMysteryShards_IsAStepOfDoDailyQuests()
     {
-        Routine.Default().Chores.Select(c => c.Type).Should().Contain(ChoreType.OpenMysteryShards);
+        // Not a Chore of its own in the Routine: it runs right before Do Daily quests claims the quests
+        Routine.Groups.SelectMany(g => g.Chores).Select(c => c.Type).Should().NotContain(ChoreType.OpenMysteryShards);
+        var run = Routine.Default().RunOrder().Select(c => c.Type).ToList();
+        run.IndexOf(ChoreType.OpenMysteryShards).Should().BeInRange(0, run.IndexOf(ChoreType.DoDailyQuests) - 1);
+        // After Use free summons, which also counts for the Summon champions quest
+        run.IndexOf(ChoreType.OpenMysteryShards).Should().BeGreaterThan(run.IndexOf(ChoreType.UseFreeSummons));
     }
 
     [Theory]

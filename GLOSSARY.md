@@ -48,10 +48,10 @@ _Avoid_: Bank (the game's own name for the Shop), free packs
 Buy every Mystery and Ancient shard in the Market that is priced in silver; shards that cost gems are left alone.
 
 **Buy for the Market quest**:
-When today's Daily quests ask for Market purchases and the quest is still open after Buy Market shards, buy what it still needs from the Market: a shard when one is for sale, otherwise the cheapest item. Only items priced in silver, in unlocked slots; never anything that costs gems.
+A step of Do Daily quests. When today's Daily quests ask for Market purchases and the quest is still open after Buy Market shards, buy what it still needs from the Market: a shard when one is for sale, otherwise the cheapest item. Only items priced in silver, in unlocked slots; never anything that costs gems.
 
 **Open Mystery shards**:
-Summon from 3 Mystery shards, or from as many as there are when fewer. No other shard is opened.
+A step of Do Daily quests. When today's Daily quests ask for summons and the quest is still open, summon from Mystery shards in the Portal, as many as the quest still needs (and as there are), and stop when it is done. No other shard is opened, and nothing is summoned without the quest.
 
 **Collect Gem Mine**:
 Take the gems accumulated in the Gem Mine.
@@ -76,12 +76,12 @@ Use every Clan Boss key on a quick battle against the highest unlocked Clan Boss
 
 
 **Level up champions**:
-When today's Daily quests ask for champion level-ups, feed food champions to another 1★ Common champion, one at a time, until the quest is done; at most 5 a Run. Food is only a 1★ Common champion at level 1 that is not locked, in the main inventory, unmarked, in no team preset and wearing no artifact. The fed champions are gone for good.
+A step of Do Daily quests. When today's Daily quests ask for champion level-ups, feed food champions to another 1★ Common champion, one at a time, until the quest is done; at most 5 a Run. Food is only a 1★ Common champion at level 1 that is not locked, in the main inventory, unmarked, in no team preset and wearing no artifact. The fed champions are gone for good.
 _Avoid_: Tavern
 
 **Play Campaign**:
-When today's Daily quests ask for Campaign stages, Campaign bosses or spending energy, replay the hardest Campaign boss stage already beaten with 3 stars, on Auto with the last team, until those quests are done. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Classic Arena.
+A step of Do Daily quests. When today's Daily quests ask for Campaign stages, Campaign bosses or spending energy, replay the hardest Campaign boss stage already beaten with 3 stars, on Auto with the last team, until those quests are done. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Classic Arena.
 
 **Do Daily quests**:
-Read today's Daily quests, claim the completed ones, and list each one still open with the Chores that work on it, or say Raider can't do it yet. Runs last, after every other Chore. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.
+Work on today's Daily quests, then claim them. First its steps run, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards, Level up champions, Play Campaign. Then it reads today's Daily quests, claims the completed ones, and lists each one still open with the Chores that work on it, or says Raider can't do it yet. The steps are not switched on one by one: they come with Do Daily quests. Runs after every other Chore but Claim quests. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.
 _Avoid_: Daily tasks

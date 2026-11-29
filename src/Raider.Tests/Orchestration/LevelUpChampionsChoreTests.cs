@@ -30,11 +30,12 @@ public sealed class LevelUpChampionsChoreTests
     }
 
     [Fact]
-    public void DefaultRoutine_RunsLevelUpChampions_BeforeDoDailyQuests()
+    public void LevelUpChampions_IsAStepOfDoDailyQuests()
     {
-        // Do Daily quests then claims the level-up quest it completed
-        var types = Routine.Default().Chores.Select(c => c.Type).ToList();
-        types.IndexOf(ChoreType.LevelUpChampions).Should().BeLessThan(types.IndexOf(ChoreType.DoDailyQuests));
+        // Not a Chore of its own in the Routine: it runs right before Do Daily quests claims the quests
+        Routine.Groups.SelectMany(g => g.Chores).Select(c => c.Type).Should().NotContain(ChoreType.LevelUpChampions);
+        var run = Routine.Default().RunOrder().Select(c => c.Type).ToList();
+        run.IndexOf(ChoreType.LevelUpChampions).Should().BeInRange(0, run.IndexOf(ChoreType.DoDailyQuests) - 1);
     }
 
     [Theory]

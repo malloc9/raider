@@ -31,7 +31,7 @@
                             <ItemsControl ItemsSource="{Binding Chores}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ChoreToggleViewModel}">
-                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsEnabled}" FontSize="12" Margin="0,1" />
+                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsEnabled}" ToolTip="{Binding Description}" FontSize="12" Margin="0,1" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

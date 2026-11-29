@@ -30,13 +30,14 @@ public sealed class BuyForMarketQuestChoreTests
     }
 
     [Fact]
-    public void DefaultRoutine_RunsBuyForMarketQuest_AfterBuyMarketShards_BeforeDoDailyQuests()
+    public void BuyForMarketQuest_IsAStepOfDoDailyQuests()
     {
-        // Do Daily quests then claims the Market quest it completed
-        var types = Routine.Default().Chores.Select(c => c.Type).ToList();
-        types.IndexOf(ChoreType.BuyForMarketQuest).Should().BeLessThan(types.IndexOf(ChoreType.DoDailyQuests));
+        // Not a Chore of its own in the Routine: it runs right before Do Daily quests claims the quests
+        Routine.Groups.SelectMany(g => g.Chores).Select(c => c.Type).Should().NotContain(ChoreType.BuyForMarketQuest);
+        var run = Routine.Default().RunOrder().Select(c => c.Type).ToList();
+        run.IndexOf(ChoreType.BuyForMarketQuest).Should().BeInRange(0, run.IndexOf(ChoreType.DoDailyQuests) - 1);
         // After Buy Market shards, so it only buys when that bought nothing for the quest
-        types.IndexOf(ChoreType.BuyForMarketQuest).Should().Be(types.IndexOf(ChoreType.BuyMarketShards) + 1);
+        run.IndexOf(ChoreType.BuyForMarketQuest).Should().BeGreaterThan(run.IndexOf(ChoreType.BuyMarketShards));
     }
 
     [Theory]
