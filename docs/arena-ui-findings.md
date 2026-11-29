@@ -81,3 +81,9 @@ Probed live on build 11.95.0 (2026-11-29), for Fight Clan Boss.
 
 - A Dungeon's normal stages have `DifficultyId.None` (9), not Normal. Their id is 2 + region + 9 + stage number, for example 2069001 for Dragon's Lair stage 1 and 2019001 for Void Keep stage 1. Ids built with `DifficultyId.Normal` don't exist. Hard stages (2062001 and on) exist for some Dungeons.
 - Team selection is `ViewKey.HeroesSelectionDialogToDungeons`, with the same `HeroesSelectionPveDialogContext.State { StageId }` as the Campaign. The result screen is `BattleFinishDungeonDialogContext`, which has `OnQuickRestartPressed()`, like the Campaign's.
+
+## Market refresh: findings (build 11.95)
+
+- The Market's items change on a timer (`StaticMagicShopData.Settings.RefreshSec`). The client keeps showing the last items until it sends the free timed refresh, `RefreshMagicShopPrizesV2Cmd(RefreshPossibleRewardsRequestDto { IsFree = true })`, which opening the Market screen does. `MagicShop.IsFreeRefreshAvailable()` says whether it is due.
+- Buying an item from a stale list gets "Error: This item is no longer available." This was seen live with `LastRefreshTime` 16:25, read hours later.
+- Raider sends only that free refresh, only when it is due, and never a paid one.

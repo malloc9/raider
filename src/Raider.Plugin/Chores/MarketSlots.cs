@@ -1,5 +1,7 @@
 namespace Raider.Plugin.Chores;
 
+using System.Text.Json;
+using Raider.Plugin.Game;
 using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
@@ -28,6 +30,56 @@ internal static class MarketSlots
         return forSale.Where(unlockedSlots.Contains).ToHashSet();
     }
 
+    private const string Refresh = "Client.Model.Gameplay.MagicShop.Commands.RefreshMagicShopPrizesV2Cmd";
+    private const string RefreshRequestType = "SharedModel.Meta.MagicShop.Dtos.RefreshPossibleRewardsRequestDto";
+
+    /// <summary>
+    /// Loads the Market's current items when its timed refresh is due, as opening the Market screen does: the game
+    /// keeps the last items until then, and the server answers "This item is no longer available" to buying one of
+    /// them. Only the free refresh (<c>RefreshMagicShopPrizesV2Cmd { IsFree = true }</c>, when
+    /// <c>MagicShop.IsFreeRefreshAvailable()</c>), never a paid one. Skipped on a dry run. Null when the items are
+    /// current, otherwise why the refresh failed (the Chore then goes on with what it has).
+    /// </summary>
+    public static async Task<string?> RefreshIfDueAsync(Dictionary<string, object>? parameters)
+    {
+        if (parameters != null && parameters.TryGetValue("dryRun", out var dry)
+            && dry switch { bool b => b, JsonElement { ValueKind: JsonValueKind.True } => true, _ => false })
+        {
+            return null;
+        }
+
+        var args = await MainThread.RunAsync(() =>
+        {
+            if (!IsFreeRefreshDue())
+            {
+                return null;
+            }
+
+            var type = GameAccess.FindGameType(RefreshRequestType) ?? throw new GameMemberMissingException($"type {RefreshRequestType}");
+            var request = New(type);
+            (type.GetProperty("IsFree") ?? throw new GameMemberMissingException($"{RefreshRequestType}.IsFree")).SetValue(request, true);
+            return new object?[] { request };
+        });
+        if (args == null)
+        {
+            return null;
+        }
+
+        var result = await GameCommands.RunAsync(Refresh, args, TimeSpan.FromSeconds(30),
+            () => IsFreeRefreshDue() ? null : "the Market's free refresh is no longer due");
+        if (result.Status == CommandStatus.Ok)
+        {
+            RaiderPlugin.Log.LogInfo("Market: loaded the current items (free refresh)");
+            return null;
+        }
+
+        return result.Status == CommandStatus.Skipped ? null : $"the Market's free refresh failed: {result.Error}";
+    }
+
+    private static bool IsFreeRefreshDue() =>
+        GameAccess.GetUserWrapper() is { } userWrapper
+        && Convert.ToBoolean(Call(GetRequired(userWrapper, "MagicShop"), "IsFreeRefreshAvailable"));
+
     /// <summary>The Market's slot layout, for a Chore's report.</summary>
     public static object Describe(object market)
     {
@@ -38,7 +90,10 @@ internal static class MarketSlots
             {
                 slotCount = Get(data, "SlotCount"),
                 itemIdsInSlotOrder = Items(Get(data, "Items")).Select(item => Get(item, "Id")).ToList(),
-                boughtItemIds = Items(Get(data, "PurchasedItems")).Select(item => Get(item, "Id")).ToList()
+                boughtItemIds = Items(Get(data, "PurchasedItems")).Select(item => Get(item, "Id")).ToList(),
+                // True: these are last refresh's items; a real run loads the current ones first
+                freeRefreshDue = Call(market, "IsFreeRefreshAvailable"),
+                lastRefreshTime = Get(data, "LastRefreshTime")?.ToString()
             };
         }
         catch (Exception ex)

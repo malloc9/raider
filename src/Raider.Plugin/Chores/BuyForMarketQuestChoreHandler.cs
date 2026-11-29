@@ -25,8 +25,16 @@ internal sealed class BuyForMarketQuestChoreHandler : IChoreHandler
     /// <summary>MagicShopItemTypeId values of shards: bought first when for sale.</summary>
     private static readonly HashSet<int> ShardTypes = new() { 1, 2 };
 
-    public Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters) =>
-        ChoreRun.ExecuteAsync("Buy for the Market quest", parameters, Plan);
+    public async Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters)
+    {
+        // The Market's items are only current once its timed refresh is loaded (see MarketSlots.RefreshIfDueAsync)
+        if (await MarketSlots.RefreshIfDueAsync(parameters) is { } problem)
+        {
+            RaiderPlugin.Log.LogWarning($"Buy for the Market quest: {problem}");
+        }
+
+        return await ChoreRun.ExecuteAsync("Buy for the Market quest", parameters, Plan);
+    }
 
     private static ChorePlan Plan(object userWrapper)
     {
