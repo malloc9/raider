@@ -33,6 +33,7 @@ internal sealed class ChoreExecutor
             { "CollectClanBossRewards", new CollectClanBossRewardsChoreHandler() },
             { "UseFreeSummons", new UseFreeSummonsChoreHandler() },
             { "FightClanBoss", new FightClanBossChoreHandler() },
+            { "LevelUpChampions", new LevelUpChampionsChoreHandler() },
             { "PlayCampaign", new PlayCampaignChoreHandler() },
             { "DoDailyQuests", new DoDailyQuestsChoreHandler() }
         };

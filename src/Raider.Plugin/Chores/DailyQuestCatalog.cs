@@ -39,7 +39,7 @@ internal static class DailyQuestCatalog
         new("DefeatDungeonBoss", "Defeat Dungeon bosses", NotYet),
         new("UpgradeArtifacts", "Upgrade artifacts", NotYet),
         new("UpgradeArtifactsToSpecificLevel", "Upgrade an artifact to a level", NotYet),
-        new("LevelUpHero", "Level up champions", NotYet),
+        new("LevelUpHero", "Level up champions", new[] { "Level up champions" }),
         new("RankUpHero", "Rank up a champion", NotYet),
         new("AscendHero", "Ascend a champion", NotYet),
         new("AscendHeroToSpecificGrade", "Ascend a champion to a grade", NotYet),
