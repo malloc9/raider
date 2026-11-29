@@ -27,5 +27,7 @@ public sealed record Routine(
         new Chore("play-classic-arena", "Play Classic Arena", ChoreType.PlayClassicArena),
         new Chore("play-tag-team-arena", "Play Tag Team Arena", ChoreType.PlayTagTeamArena),
         new Chore("fight-clan-boss", "Fight Clan Boss", ChoreType.FightClanBoss),
+        // After every Chore that makes progress on a Daily quest, so it can claim them and list what is left
+        new Chore("do-daily-quests", "Do Daily quests", ChoreType.DoDailyQuests),
     });
 }

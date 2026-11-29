@@ -70,3 +70,8 @@ Once Tag Team Arena is unlocked for the Account (its required level reached), fi
 
 **Fight Clan Boss**:
 Use every Clan Boss key on a quick battle against the highest unlocked Clan Boss difficulty where Raid offers quick battle, with the last team used. Played on the Clan Boss screens, like Play Classic Arena; Raid is busy until the Chore ends.
+
+
+**Do Daily quests**:
+Read today's Daily quests, claim the completed ones, and list each one still open with the Chores that work on it, or say Raider can't do it yet. Runs last, after every other Chore. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.
+_Avoid_: Daily tasks

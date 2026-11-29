@@ -1,0 +1,39 @@
+# Daily quests: what Raider does
+
+Raid hands out a few Daily quests each day, picked from a fixed set of kinds (the game's
+`SharedModel.Meta.PeriodicQuests.Data.PeriodicQuestPrototypeId`, 19 kinds on build 11.95). Which kinds come up
+changes from day to day, but the set of kinds does not, so Raider matches a quest by its kind.
+
+The **Do Daily quests** Chore runs last in the Routine. By then the other Chores have done what they can for
+today's quests. It then:
+
+- reads today's Daily quests,
+- claims every completed one,
+- lists every one still open, along with the Chores that work on it, or says Raider can't do it yet.
+
+A kind that a newer game build adds is reported as an unknown kind, so it can be added here.
+
+The list grows with Raider. When a Chore learns a new kind of Daily quest, update both this table and
+`src/Raider.Plugin/Chores/DailyQuestCatalog.cs` (the code's copy of this list).
+
+| Kind | Quest | Done by |
+|---|---|---|
+| SummonHero | Summon champions | Open Mystery shards, Use free summons |
+| FightInArenaBattles | Fight Classic Arena battles | Play Classic Arena |
+| WinArenaBattles | Win Classic Arena battles | Play Classic Arena (wins aren't guaranteed) |
+| PurchaseItemInMagicShop | Buy items in the Market | Buy Market shards (only when the Market has a shard priced in silver) |
+| CompleteQuests | Complete other quests | Claim quests, Do Daily quests |
+| CollectFreeShard | Collect a free shard | not yet |
+| PerformPack | Take a Shop pack | not yet |
+| UseEnergy | Spend energy | not yet |
+| ClearScenario | Beat Campaign stages | not yet |
+| DefeatStoryBoss | Defeat Campaign bosses | not yet |
+| DefeatDungeonBoss | Defeat Dungeon bosses | not yet |
+| UpgradeArtifacts | Upgrade artifacts | not yet |
+| UpgradeArtifactsToSpecificLevel | Upgrade an artifact to a level | not yet |
+| LevelUpHero | Level up champions | not yet |
+| RankUpHero | Rank up a champion | not yet |
+| AscendHero | Ascend a champion | not yet |
+| AscendHeroToSpecificGrade | Ascend a champion to a grade | not yet |
+| SkillUpHero | Upgrade a champion's skill | not yet |
+| SummonThreeStarHero | Summon a 3-star champion | not yet (would need an Ancient shard) |
