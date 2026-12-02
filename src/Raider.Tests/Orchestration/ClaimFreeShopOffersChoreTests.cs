@@ -83,4 +83,23 @@ public sealed class ClaimFreeShopOffersChoreTests
         _snapshotService.SavedSnapshots.Should().ContainSingle()
             .Which.Result.Chore.Type.Should().Be(ChoreType.ClaimFreeShopOffers);
     }
+
+    [Fact]
+    public async Task ClaimFreeShopOffers_ShopShowsFreeButNothingFound_RaisesNotificationAndSnapshot()
+    {
+        var account = TestDataBuilder.CreateAccount(routine: TestDataBuilder.CreateRoutine(_chore));
+        var details = new { shopButton = new { showsFree = true, indicator = "Gift", text = "FREE" } };
+        _gamePort.SetChoreResult(_chore, new ChoreExecutionResult(
+            false,
+            "The Shop button shows FREE but no free offer was found to claim",
+            Data: new { outcome = "Failed", details }));
+
+        var run = await _orchestrator.ExecuteRunAsync(account, _logDirectory);
+
+        run.HasFailures.Should().BeTrue();
+        run.Results.Should().ContainSingle().Which.Outcome.Should().Be(ChoreOutcome.Failed);
+        _notificationService.NotificationCount.Should().Be(1);
+        _snapshotService.SavedSnapshots.Should().ContainSingle()
+            .Which.Result.Chore.Type.Should().Be(ChoreType.ClaimFreeShopOffers);
+    }
 }

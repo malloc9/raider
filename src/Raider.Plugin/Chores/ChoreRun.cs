@@ -63,6 +63,11 @@ internal static class ChoreRun
                 return plan(userWrapper);
             });
 
+            if (chorePlan.Error != null)
+            {
+                return Fail(log, choreName, chorePlan.Error, new { outcome = "Failed", details = chorePlan.Details });
+            }
+
             if (chorePlan.Commands.Count == 0)
             {
                 log.LogInfo($"{choreName}: nothing to do ({chorePlan.NothingToDoReason})");
@@ -190,8 +195,18 @@ internal static class ChoreRun
 /// <summary>A planned command that failed or was skipped, and why.</summary>
 internal sealed record Unfinished(object Item, string? Reason);
 
-/// <summary>What a Chore found it should do.</summary>
-internal sealed record ChorePlan(IReadOnlyList<PlannedCommand> Commands, string NothingToDoReason, object? Details = null)
+/// <summary>
+/// What a Chore found it should do. <see cref="Error"/> is set when the Chore found something wrong while planning
+/// (reported as a failure, with <see cref="Details"/>, and no command is issued).
+/// </summary>
+internal sealed record ChorePlan(
+    IReadOnlyList<PlannedCommand> Commands,
+    string NothingToDoReason,
+    object? Details = null,
+    string? Error = null)
 {
     public static ChorePlan Nothing(string reason, object? details = null) => new(Array.Empty<PlannedCommand>(), reason, details);
+
+    public static ChorePlan Failed(string error, object? details = null) =>
+        new(Array.Empty<PlannedCommand>(), "", details, error);
 }

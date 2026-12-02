@@ -30,6 +30,11 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// and the game says it can be bought. Anything unreadable counts as not
 /// free. Each offer is checked again on the main thread immediately before its command is created.
 /// </para>
+/// <para>
+/// The Bastion's Shop button shows "FREE" when something there is free (see <see cref="ReadShopBadge"/>). Its badge is
+/// reported with every plan; when it shows free and nothing above is free, the Chore fails with the badge and the
+/// offers it saw, so a kind of free item it cannot take yet is noticed rather than passed over.
+/// </para>
 /// </summary>
 internal sealed class ClaimFreeShopOffersChoreHandler : IChoreHandler
 {
@@ -48,6 +53,13 @@ internal sealed class ClaimFreeShopOffersChoreHandler : IChoreHandler
 
     /// <summary>OfferTypeId.ComboOffer: a step of a combo chain in the Packs tab.</summary>
     private const int OfferTypeCombo = 25;
+
+    /// <summary>The Bastion's on-screen controls, holding the Shop (Bank) button.</summary>
+    private const string VillageHudType = "Client.ViewModel.Contextes.VillageHUDContext";
+
+    /// <summary>BankIndicator values on the Shop button that mean something is free to take.</summary>
+    private const string IndicatorGift = "Gift";
+    private const string IndicatorClaimItems = "ClaimItems";
 
     /// <summary>BankTab values, the Shop's tabs (Packages is the Packs tab).</summary>
     private static readonly int[] BankTabs = { 1, 2, 3, 4, 5 };
@@ -115,14 +127,60 @@ internal sealed class ClaimFreeShopOffersChoreHandler : IChoreHandler
             }
         }
 
-        var details = new { shopOffers = seen, gameFreeComboOfferIds = DescribeFreeComboOffers(offers) };
-        if (seen.Count == 0)
+        var badge = ReadShopBadge();
+        var details = new { shopButton = badge, shopOffers = seen, gameFreeComboOfferIds = DescribeFreeComboOffers(offers) };
+        if (commands.Count > 0)
         {
-            return ChorePlan.Nothing("NoShopOffers", details);
+            return new ChorePlan(commands, "", details);
         }
 
-        return commands.Count == 0 ? ChorePlan.Nothing("NoFreeOffers", details) : new ChorePlan(commands, "", details);
+        // The Bastion's Shop button says something is free, but none of the offers above is one this Chore can take:
+        // a kind of free item it does not know yet. Reported as a failure (with the badge and every offer seen) so it
+        // is noticed and can be added, instead of passing as nothing to do.
+        if (badge.ShowsFree)
+        {
+            return ChorePlan.Failed(
+                $"The Shop button shows {badge.Text ?? badge.Indicator} but no free offer was found to claim", details);
+        }
+
+        return ChorePlan.Nothing(seen.Count == 0 ? "NoShopOffers" : "NoFreeOffers", details);
     }
+
+    /// <summary>
+    /// What the Bastion's Shop button shows, read from the game's own badge: <c>VillageHUDContext._bankContext</c>
+    /// (BankButtonContext) <c>._indicator</c> (BankIndicatorsContext), whose <c>_indicator</c> (BankIndicatorItem)
+    /// <c>Type</c> is a SharedModel.Meta.Offers.Enums.BankIndicator and whose <c>_indicatorsText</c> is the text on
+    /// the button. <c>Gift</c> (shown as "FREE") and <c>ClaimItems</c> mean something can be taken for nothing;
+    /// <c>Limited</c>, <c>Fresh</c> and <c>ExtraPlariumPoints</c> are paid offers. Only readable while the Bastion is
+    /// on screen; never fails the Chore by itself being unreadable.
+    /// </summary>
+    private static ShopBadge ReadShopBadge()
+    {
+        try
+        {
+            var hud = Screens.Find(Screens.Active(), VillageHudType);
+            if (hud == null)
+            {
+                return new ShopBadge(false, null, null, null, "the Bastion is not on screen");
+            }
+
+            var indicators = GetRequired(GetRequired(hud, "_bankContext"), "_indicator");
+            var available = Screens.Value(indicators, "_isIndicatorAvailable") is { } a && Convert.ToBoolean(a);
+            var text = Screens.Value(indicators, "_indicatorsText")?.ToString();
+            var type = Get(indicators, "_indicator") is { } item ? Get(item, "Type")?.ToString() : null;
+            var free = available && (type is IndicatorGift or IndicatorClaimItems
+                || string.Equals(text?.Trim(), "FREE", StringComparison.OrdinalIgnoreCase));
+            return new ShopBadge(free, available, type, text, null);
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogWarning($"Could not read the Shop button's badge: {ex.GetBaseException().Message}");
+            return new ShopBadge(false, null, null, null, $"unreadable ({ex.GetBaseException().Message})");
+        }
+    }
+
+    /// <summary>The Shop button's badge, for the report and the "shows FREE but found nothing" check.</summary>
+    private sealed record ShopBadge(bool ShowsFree, bool? Visible, string? Indicator, string? Text, string? NotReadBecause);
 
     /// <summary>The Shop's give offers, open offers and the free part of each combo chain, each once.</summary>
     private static IEnumerable<object> GiveOffers(object offers)
