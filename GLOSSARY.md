@@ -56,6 +56,13 @@ A step of Do Daily quests. When today's Daily quests ask for summons and the que
 **Collect Gem Mine**:
 Take the gems accumulated in the Gem Mine.
 
+**Guardian Ring**:
+The Bastion building where champions train in Training Camp slots and earn levels over time. A red dot on it means a training champion has earned a level.
+_Avoid_: Academy (the game's own name for it)
+
+**Level up Guardian Ring champions**:
+Apply the levels champions have earned in the Guardian Ring's Training Camp (its "Upgrade to lvl. X" button). Costs nothing.
+
 **Clan check-in**:
 Perform the daily Clan check-in.
 

@@ -29,6 +29,7 @@ internal sealed class ChoreExecutor
             { "PlayClassicArena", new PlayClassicArenaChoreHandler() },
             { "PlayTagTeamArena", new PlayTagTeamArenaChoreHandler() },
             { "CollectGemMine", new CollectGemMineChoreHandler() },
+            { "LevelUpGuardianRing", new LevelUpGuardianRingChoreHandler() },
             { "ClanCheckIn", new ClanCheckInChoreHandler() },
             { "CollectClanBossRewards", new CollectClanBossRewardsChoreHandler() },
             { "UseFreeSummons", new UseFreeSummonsChoreHandler() },
