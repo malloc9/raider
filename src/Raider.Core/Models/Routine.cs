@@ -22,6 +22,7 @@ public sealed record Routine(
             new Chore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
             new Chore("claim-free-shop-offers", "Claim free Shop offers", ChoreType.ClaimFreeShopOffers),
             new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
+            new Chore("level-up-guardian-ring", "Level up Guardian Ring champions", ChoreType.LevelUpGuardianRing),
             new Chore("clan-check-in", "Clan check-in", ChoreType.ClanCheckIn),
             new Chore("collect-clan-boss-rewards", "Collect Clan boss rewards", ChoreType.CollectClanBossRewards),
         }),
