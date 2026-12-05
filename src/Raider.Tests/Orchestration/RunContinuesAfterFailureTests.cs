@@ -73,15 +73,14 @@ public sealed class RunContinuesAfterFailureTests
     }
 
     [Fact]
-    public async Task Cancelling_StillStopsTheRun()
+    public async Task Stopping_StillStopsTheRun()
     {
         using var cts = new CancellationTokenSource();
-        _gamePort.SetChoreException(_second, new OperationCanceledException(cts.Token));
-        cts.Cancel();
+        _gamePort.StopRunDuring(_second, cts);
 
-        var act = () => _orchestrator.ExecuteRunAsync(Account(), _logDirectory, cts.Token);
+        var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory, cts.Token);
 
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        run.Status.Should().Be(RunStatus.Stopped);
         _gamePort.CallLog.Should().NotContain("use-free-summons");
     }
 }

@@ -24,6 +24,10 @@ _Avoid_: Daily, script, macro
 One execution of an Account's Routine in the Instance where that Account is logged in, ending in a summary of each Chore's outcome.
 _Avoid_: Session, pass, cycle
 
+**Stop (a Run)**:
+End a Run before every Chore is attempted. The Chore running is asked to stop at its next step: a battle already started still plays out in Raid, and a short Chore finishes. No further Chore starts. The Chores that finished keep their results, and the Run is shown as stopped, not failed.
+_Avoid_: Cancel, abort, kill
+
 **Game day**:
 The period between two of Raid's daily resets; each Account gets at most one scheduled Run per Game day.
 _Avoid_: Day, reset period

@@ -15,18 +15,18 @@ public sealed partial class InstanceViewModel : ObservableObject
 {
     private readonly IAccountStore _accountStore;
     private readonly Func<int, RunOrchestrator> _orchestratorForInstance;
-    private readonly Action _onInstanceRunCompleted;
+    private readonly Action _onRunStateChanged;
     private CancellationTokenSource? _runCts;
 
     public InstanceViewModel(
         Instance instance,
         IAccountStore accountStore,
         Func<int, RunOrchestrator> orchestratorForInstance,
-        Action onInstanceRunCompleted)
+        Action onRunStateChanged)
     {
         _accountStore = accountStore;
         _orchestratorForInstance = orchestratorForInstance;
-        _onInstanceRunCompleted = onInstanceRunCompleted;
+        _onRunStateChanged = onRunStateChanged;
 
         Id = instance.Id;
         ProcessId = instance.ProcessId;
@@ -56,8 +56,8 @@ public sealed partial class InstanceViewModel : ObservableObject
     private string _subtitle = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateDisplay), nameof(CanRunNow))]
-    [NotifyCanExecuteChangedFor(nameof(RunNowCommand))]
+    [NotifyPropertyChangedFor(nameof(StateDisplay), nameof(CanRunNow), nameof(IsRunning), nameof(IsNotRunning))]
+    [NotifyCanExecuteChangedFor(nameof(RunNowCommand), nameof(StopCommand))]
     private InstanceState _state;
 
     [ObservableProperty]
@@ -82,6 +82,11 @@ public sealed partial class InstanceViewModel : ObservableObject
         InstanceState.Duplicate => "Duplicate",
         _ => State.ToString()
     };
+
+    /// <summary>A Run of this Instance is going on, so it can be stopped.</summary>
+    public bool IsRunning => State == InstanceState.Running;
+
+    public bool IsNotRunning => !IsRunning;
 
     /// <summary>A Run needs a logged-in player, and never two Runs at once on one Instance.</summary>
     public bool CanRunNow =>
@@ -128,6 +133,7 @@ public sealed partial class InstanceViewModel : ObservableObject
         State = InstanceState.Running;
         LastRunStartedAt = DateTimeOffset.UtcNow;
         LastRunMessage = "Running...";
+        _onRunStateChanged();
 
         try
         {
@@ -155,13 +161,15 @@ public sealed partial class InstanceViewModel : ObservableObject
 
             LastRunCompletedAt = DateTimeOffset.UtcNow;
             LastRunStatus = run.Status;
-            State = run.HasFailures ? InstanceState.Failed : InstanceState.DoneToday;
+            State = run.Status == RunStatus.Stopped
+                ? InstanceState.Idle
+                : run.HasFailures ? InstanceState.Failed : InstanceState.DoneToday;
             LastRunMessage = RunSummary.Describe(run);
         }
         catch (OperationCanceledException)
         {
             State = InstanceState.Idle;
-            LastRunMessage = "Cancelled";
+            LastRunMessage = "Stopped";
         }
         catch (Exception ex)
         {
@@ -170,7 +178,18 @@ public sealed partial class InstanceViewModel : ObservableObject
         }
         finally
         {
-            _onInstanceRunCompleted();
+            _onRunStateChanged();
         }
+    }
+
+    /// <summary>
+    /// Stops this Instance's Run: the Chore running is asked to stop at its next step (a battle already started plays
+    /// out in Raid), and no further Chore starts. The Chores that finished keep their results.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsRunning))]
+    internal void Stop()
+    {
+        _runCts?.Cancel();
+        LastRunMessage = "Stopping...";
     }
 }

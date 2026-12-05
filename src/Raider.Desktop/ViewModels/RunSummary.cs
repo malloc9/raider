@@ -7,7 +7,9 @@ using Raider.Core.Models;
 internal static class RunSummary
 {
     public static string Describe(Run run) =>
-        string.Join(Environment.NewLine, run.Results.Select(Describe));
+        string.Join(Environment.NewLine, run.Status == RunStatus.Stopped
+            ? run.Results.Select(Describe).Append($"■ {run.StatusMessage ?? "Stopped"} (stopped by you)")
+            : run.Results.Select(Describe));
 
     /// <summary>✓ done, – nothing to do (with the plugin's reason), or ✗ failed.</summary>
     public static string Describe(ChoreResult result)
