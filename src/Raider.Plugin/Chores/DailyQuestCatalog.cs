@@ -31,7 +31,7 @@ internal static class DailyQuestCatalog
         new("WinArenaBattles", "Win Classic Arena battles", new[] { "Play Classic Arena" }),
         new("PurchaseItemInMagicShop", "Buy items in the Market", new[] { "Buy Market shards", "Buy for the Market quest" }),
         new("CompleteQuests", "Complete other quests", new[] { "Claim quests", "Do Daily quests" }),
-        new("CollectFreeShard", "Collect a free shard", NotYet),
+        new("CollectFreeShard", "Collect a free shard", new[] { "Claim free Shop offers" }),
         new("PerformPack", "Complete the other Daily quests", new[] { "Do Daily quests" }),
         new("UseEnergy", "Spend energy", PlayCampaign),
         new("ClearScenario", "Beat Campaign stages", PlayCampaign),
