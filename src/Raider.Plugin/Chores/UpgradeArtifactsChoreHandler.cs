@@ -7,11 +7,12 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// <summary>
 /// Upgrade artifacts, a step of Do Daily quests: when today's Daily quests ask for artifact upgrades
 /// (UpgradeArtifacts) and the quest is still open, upgrades an artifact no champion wears, one level at a time,
-/// until the quest is completed; at most 10 upgrades a Run. Upgrades cost silver (an upgrade can fail and still cost
-/// it, as in the game).
+/// until the quest is completed; then, when an open Advanced quest asks for accessory upgrade attempts
+/// (<see cref="AdvancedQuests.AccessoryUpgradeQuests"/>), does the same with an accessory no champion wears. At most
+/// 10 upgrades a Run in all. Upgrades cost silver (an upgrade can fail and still cost it, as in the game).
 /// <para>
-/// Which artifact: one in the inventory that no champion wears (<c>Free()</c>), not an accessory, below the maximum
-/// level (16): the lowest rank first, then the lowest rarity, then the lowest level, so the upgrades are as cheap as
+/// Which artifact: one in the inventory that no champion wears (<c>Free()</c>), not an accessory (or only an
+/// accessory, for the Advanced quest), below the maximum level (16): the lowest rank first, then the lowest rarity, then the lowest level, so the upgrades are as cheap as
 /// they come. The same artifact is upgraded again while it can be.
 /// </para>
 /// <para>
@@ -63,7 +64,7 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
                 var now = await MainThread.RunAsync(() => Plan(artifactId));
                 if (now.Nothing == "NoUpgradeQuest")
                 {
-                    stopped = "the Upgrade artifacts Daily quest is done";
+                    stopped = "the artifact and accessory upgrade quests are done";
                     break;
                 }
 
@@ -125,13 +126,16 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
         var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("no logged-in player state");
         var quest = DoDailyQuestsChoreHandler.Today(userWrapper)
             .FirstOrDefault(q => q.Kind == QuestKind && q.State is "New" or "Active");
-        if (quest == null)
+        // The Daily artifact quest first; the Advanced accessory quest once it is done
+        var accessoryQuest = quest == null ? AdvancedQuests.AccessoryUpgradeQuests(userWrapper).FirstOrDefault() : null;
+        if (quest == null && accessoryQuest == null)
         {
             return new PlanInfo { Nothing = "NoUpgradeQuest" };
         }
 
+        var wantArtifact = quest != null;
         var candidates = Items(Call(GetRequired(userWrapper, "Artifacts"), "Free"))
-            .Where(a => Convert.ToBoolean(Get(a, "IsArtifact")))
+            .Where(a => Convert.ToBoolean(Get(a, "IsArtifact")) == wantArtifact)
             .Select(a => new ArtifactInfo(
                 Convert.ToInt32(Get(a, "Id")),
                 Get(a, "KindId")?.ToString() ?? "?",
@@ -145,8 +149,10 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
             ?? candidates.OrderBy(a => a.Rank).ThenBy(a => a.RarityValue).ThenBy(a => a.Level).ThenBy(a => a.Id).FirstOrDefault();
         return new PlanInfo
         {
-            Nothing = artifact == null ? "NoFreeArtifact" : null,
-            Quest = $"{quest.Progress}/{quest.Needed}",
+            Nothing = artifact == null ? (wantArtifact ? "NoFreeArtifact" : "NoFreeAccessory") : null,
+            Quest = quest != null
+                ? $"Daily: {quest.Progress}/{quest.Needed}"
+                : $"Advanced, accessory upgrades: {accessoryQuest!.Collected}/{accessoryQuest.Required}",
             Artifact = artifact,
             FreeArtifacts = candidates.Count,
             Silver = Silver()

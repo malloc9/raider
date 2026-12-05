@@ -36,7 +36,9 @@ internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
             done = quests.Count(q => q.Status == "Done"),
             total = quests.Count,
             notDoneYet = quests.Where(q => q.Status is "NotSolvedYet" or "UnknownKind").Select(q => q.Description),
-            quests
+            quests,
+            // What each of today's Advanced quests counts, and how far it is; claimed by Claim quests
+            advancedQuests = AdvancedQuestsReport(userWrapper)
         };
         var commands = quests
             .Where(q => q.State == "Completed")
@@ -55,6 +57,18 @@ internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
         }
 
         return commands.Count == 0 ? ChorePlan.Nothing("NothingToClaim", details) : new ChorePlan(commands, "", details);
+    }
+
+    private static object AdvancedQuestsReport(object userWrapper)
+    {
+        try
+        {
+            return AdvancedQuests.Today(userWrapper).Select(q => q.ToString() + $" [{q.State}]").ToList();
+        }
+        catch (Exception ex)
+        {
+            return $"unreadable ({ex.GetBaseException().Message})";
+        }
     }
 
     /// <summary>One of today's Daily quests, as reported back to Raider.</summary>

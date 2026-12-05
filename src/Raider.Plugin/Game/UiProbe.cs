@@ -63,8 +63,14 @@ internal static class UiProbe
                     .Select(g => new
                     {
                         context = g.Key,
-                        views = g.Select(v => new { v.view, v.path, v.active }).Take(5).ToList(),
-                        fields = g.First().contextObject is { } c ? Fields(c) : null
+                        // Each view's own fields: list items (quests, opponents) differ from one view to the next
+                        views = g.Select(v => new
+                        {
+                            v.view,
+                            v.path,
+                            v.active,
+                            fields = v.contextObject is { } c ? Fields(c) : null
+                        }).Take(30).ToList()
                     })
                     .Take(20)
                     .ToList()

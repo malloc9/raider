@@ -128,7 +128,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         }
 
         var open = OpenQuests(userWrapper);
-        var info = new TargetInfo { Quests = open.Select(q => $"{q.Description} ({q.Kind}, {q.State})").ToList() };
+        var info = new TargetInfo { Quests = open };
         if (open.Count == 0 && !preview)
         {
             info.Nothing = NoQuestReason;
@@ -318,10 +318,15 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     protected static object GameEnum(string typeName, string name) =>
         Enum.Parse(GameAccess.FindGameType(typeName) ?? throw new GameMemberMissingException($"type {typeName}"), name);
 
-    /// <summary>Today's Daily quests a battle on the stage works on that are not completed yet.</summary>
-    private List<DoDailyQuestsChoreHandler.DailyQuest> OpenQuests(object userWrapper) =>
+    /// <summary>
+    /// The quests not completed yet that a battle on the stage works on, one line each (main thread): today's Daily
+    /// quests of <see cref="QuestKinds"/>, plus whatever a Chore adds (Play Dungeons adds Advanced quests). The
+    /// fights go on while this is not empty.
+    /// </summary>
+    protected virtual List<string> OpenQuests(object userWrapper) =>
         DoDailyQuestsChoreHandler.Today(userWrapper)
             .Where(q => QuestKinds.Contains(q.Kind) && q.State is "New" or "Active")
+            .Select(q => $"{q.Description} ({q.Kind}, {q.State})")
             .ToList();
 
     /// <summary>The game's StaticStageData.</summary>
@@ -411,7 +416,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
 
         var questsLeft = SpendsKeys
             ? null
-            : await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!).Select(q => q.Description).ToList());
+            : await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!));
         return new ChoreHandlerResult(true, null, new
         {
             outcome = fights.Count == 0 ? "NothingToDo" : "Success",
@@ -444,7 +449,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
                 var left = await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!).Count);
                 if (left == 0)
                 {
-                    return new StageStop($"the {ChoreName} Daily quests are done");
+                    return new StageStop($"the {ChoreName} quests are done");
                 }
             }
             else

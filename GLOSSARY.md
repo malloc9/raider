@@ -88,10 +88,10 @@ A step of Do Daily quests. When today's Daily quests ask for champion level-ups,
 _Avoid_: Tavern
 
 **Upgrade artifacts**:
-A step of Do Daily quests. When today's Daily quests ask for artifact upgrades and the quest is still open, upgrade an artifact no champion wears, one level at a time, until it is done; at most 10 upgrades a Run. The cheapest first: lowest rank, then rarity, then level, never one at its maximum level. Costs silver, and an upgrade can fail, as in the game.
+A step of Do Daily quests. When today's Daily quests ask for artifact upgrades and the quest is still open, upgrade an artifact no champion wears, one level at a time, until it is done. Then, when an open Advanced quest asks for accessory upgrade attempts, do the same with an accessory no champion wears. At most 10 upgrades a Run in all. The cheapest first: lowest rank, then rarity, then level, never one at its maximum level. Costs silver, and an upgrade can fail, as in the game.
 
 **Play Dungeons**:
-A step of Do Daily quests. When today's Daily quests ask for Dungeon bosses, replay the lowest Dungeon stage already beaten (not a Hard one), on Auto with the last team, until the quest is done. Every Dungeon stage ends in a boss; the lowest one beaten is the surest win and the cheapest. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Campaign.
+A step of Do Daily quests. When today's Daily quests ask for Dungeon bosses, replay the lowest Dungeon stage already beaten (not a Hard one), on Auto with the last team, until the quest is done. Every Dungeon stage ends in a boss; the lowest one beaten is the surest win and the cheapest. When an open Advanced quest asks for wins on a stage or higher of one Dungeon (such as the Sand Devil's Necropolis), replay the lowest stage beaten at or above that number there first, until it is done; with no stage beaten that high, that quest is left alone. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Campaign.
 
 **Play Campaign**:
 A step of Do Daily quests. When today's Daily quests ask for Campaign stages, Campaign bosses or spending energy, replay the hardest Campaign boss stage already beaten with 3 stars, on Auto with the last team, until those quests are done. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Classic Arena.
@@ -107,6 +107,10 @@ _Avoid_: DoubleAscend (the game's internal name)
 **Play Doom Tower**:
 Spend the daily Doom Tower silver keys on the highest boss already beaten (Hard before Normal), on Auto with the last team, until the keys run out or after 2 defeats. A beaten regular floor gives nothing when replayed, so regular floors, bosses not yet beaten (gold keys) and Secret Rooms are never played.
 
+**Advanced quest**:
+One of the quests on the quest window's Advanced tab: a daily set of harder quests next to the Daily quests, each counting one thing (keys spent, battles won in a place, an action such as an accessory upgrade).
+_Avoid_: Advanced task
+
 **Do Daily quests**:
-Work on today's Daily quests, then claim them. First its steps run, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards, Level up champions, Upgrade artifacts, Play Dungeons, Play Campaign. Then it reads today's Daily quests, claims the completed ones, and lists each one still open with the Chores that work on it, or says Raider can't do it yet. The steps are not switched on one by one: they come with Do Daily quests. Runs after every other Chore but Claim quests. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.
+Work on today's Daily quests, then claim them. First its steps run, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards, Level up champions, Upgrade artifacts, Play Dungeons, Play Campaign. Then it reads today's Daily quests, claims the completed ones, and lists each one still open with the Chores that work on it, or says Raider can't do it yet. The steps are not switched on one by one: they come with Do Daily quests. Runs after every other Chore but Claim quests. It also lists today's Advanced quests, what each one counts and how far it is; Claim quests claims them. Which kinds of Daily and Advanced quest Raider can do is listed in docs/daily-quests.md.
 _Avoid_: Daily tasks
