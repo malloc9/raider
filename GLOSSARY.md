@@ -42,7 +42,7 @@ Collect every completed quest reward on the Daily, Weekly, Monthly and Advanced 
 _Avoid_: Daily quests
 
 **Claim free Shop offers**:
-Take Shop offers that cost nothing; nothing priced in real money, gems or silver. The Shop sells gems and packs; it is not the Market.
+Take Shop offers that cost nothing; nothing priced in real money, gems or silver. Among them are the Shop's free Mystery and Ancient shards, which the Daily quest "Collect a free shard" asks for. The Shop sells gems and packs; it is not the Market.
 _Avoid_: Bank (the game's own name for the Shop), free packs
 
 **Buy Market shards**:

@@ -25,7 +25,7 @@ The list grows with Raider. When a Chore learns a new kind of Daily quest, updat
 | WinArenaBattles | Win Classic Arena battles | Play Classic Arena (wins aren't guaranteed) |
 | PurchaseItemInMagicShop | Buy items in the Market | Buy Market shards, then Buy for the Market quest (a shard, or else the cheapest item; silver only) |
 | CompleteQuests | Complete other quests | Claim quests, Do Daily quests |
-| CollectFreeShard | Collect a free shard | not yet |
+| CollectFreeShard | Collect a free shard | Claim free Shop offers (the Shop's free Mystery and Ancient shards; one comes back only once its cooldown is over) |
 | PerformPack | Complete the other Daily quests (needs as many as there are other Daily quests) | Do Daily quests, once the others are done |
 | UseEnergy | Spend energy | Play Campaign |
 | ClearScenario | Beat Campaign stages | Play Campaign |
