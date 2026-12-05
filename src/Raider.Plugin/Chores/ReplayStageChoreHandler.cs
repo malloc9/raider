@@ -435,6 +435,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     {
         var fought = 0;
         var defeats = 0;
+        double? keysBeforeWin = null;
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -446,9 +447,20 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
                     return new StageStop($"the {ChoreName} Daily quests are done");
                 }
             }
-            else if (await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) < 1)
+            else
             {
-                return new StageStop("no keys left");
+                var keys = await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token);
+                if (keys < 1)
+                {
+                    return new StageStop("no keys left");
+                }
+
+                // A won fight that used none of the keys being spent costs something else (or nothing): replaying
+                // it would never end on keys, so stop rather than play up to the fight limit
+                if (keysBeforeWin is { } before && keys >= before)
+                {
+                    return new StageStop($"the last win used none of its keys ({keys:0.##} left)");
+                }
             }
 
             if (fights.Count >= maxFights)
@@ -461,6 +473,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
                 return new StageStop($"lost {defeats} fights");
             }
 
+            var keysBeforeFight = SpendsKeys ? await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) : 0;
             Log($"fight {fought + 1} on {stage}");
             var fight = await FightOne(stage, firstFight: fought == 0, token);
             Log($"fight {fought + 1}: {fight.Result ?? fight.Problem}");
@@ -482,6 +495,11 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             if (fight.Result != "Victory")
             {
                 defeats++;
+                keysBeforeWin = null;
+            }
+            else if (SpendsKeys)
+            {
+                keysBeforeWin = keysBeforeFight;
             }
         }
     }

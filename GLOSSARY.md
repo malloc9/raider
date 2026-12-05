@@ -105,7 +105,7 @@ Spend the daily Fortress keys on the highest Iron Twins Fortress stage beaten in
 _Avoid_: DoubleAscend (the game's internal name)
 
 **Play Doom Tower**:
-Spend the daily Doom Tower silver keys on the highest regular floor beaten (Hard before Normal), on Auto with the last team, until the keys run out or after 2 defeats. Boss floors (gold keys) and Secret Rooms are never played.
+Spend the daily Doom Tower silver keys on the highest boss already beaten (Hard before Normal), on Auto with the last team, until the keys run out or after 2 defeats. A beaten regular floor gives nothing when replayed, so regular floors, bosses not yet beaten (gold keys) and Secret Rooms are never played.
 
 **Do Daily quests**:
 Work on today's Daily quests, then claim them. First its steps run, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards, Level up champions, Upgrade artifacts, Play Dungeons, Play Campaign. Then it reads today's Daily quests, claims the completed ones, and lists each one still open with the Chores that work on it, or says Raider can't do it yet. The steps are not switched on one by one: they come with Do Daily quests. Runs after every other Chore but Claim quests. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.
