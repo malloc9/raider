@@ -39,3 +39,23 @@ The list grows with Raider. When a Chore learns a new kind of Daily quest, updat
 | AscendHeroToSpecificGrade | Ascend a champion to a grade | not yet |
 | SkillUpHero | Upgrade a champion's skill | not yet |
 | SummonThreeStarHero | Summon a 3-star champion | not yet (would need an Ancient shard) |
+
+## Advanced quests
+
+The quest window's Advanced tab has its own daily set of quests. Do Daily quests reports each one: what it counts
+(the game's `QuestState.Completions`, read in `src/Raider.Plugin/Chores/AdvancedQuests.cs`) and how far it is.
+Claim quests claims the completed ones. Kinds seen so far (build 11.95):
+
+| Counts | Example | Done by |
+|---|---|---|
+| ByResourceSpent `AllianceBossKey` | Use 2 Demon Lord Keys | Fight Clan Boss |
+| ByBattle `AllianceBoss`, debuffs | Place 50 debuffs on the Demon Lord | Fight Clan Boss |
+| ByResourceSpent `Arena3x3Token` | Fight in 5 Tag Team Arena Series | Play Tag Team Arena |
+| ByResourceSpent `FractionWarKey` | Use 12 Crypt Keys in Faction Wars | Play Faction Wars |
+| ByResourceSpent `DoomTowerSilverKey` | Use 5 Silver Keys in the Doom Tower | Play Doom Tower |
+| ByLoot `Dungeon` | Win 3 Artifacts/Accessories from clearing the Dungeons | Play Dungeons |
+| ByAction `UpgradeAccessory` | Make 4 Accessory upgrade attempts | Upgrade artifacts (an unworn accessory, cheapest first; silver) |
+| ByBattle in a Dungeon region from a stage number | Clear Stage 15 or higher of the Sand Devil's Necropolis 3 times | Play Dungeons (the lowest stage beaten at or above that number; none when none is beaten that high) |
+| ByAction `UseAnyPowerUpItem` | Use 3 Glyphs | not done: glyphs are applied for good |
+| ByForge | Craft 1 Epic or higher Artifact at the Forge | not done: spends Forge materials |
+| (no goal part the game shows) | Complete all available Advanced Quests | follows from the others |

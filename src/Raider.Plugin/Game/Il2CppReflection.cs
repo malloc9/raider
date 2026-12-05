@@ -219,6 +219,87 @@ internal static class Il2CppReflection
         return string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}";
     }
 
+    /// <summary>
+    /// The value of an Il2CppSystem.Nullable field of a game object (an int, an enum, a bool, a long or a double),
+    /// read from the object's memory; null when the field is empty, missing, or of another type. Interop's own
+    /// getter for such a field hands back a copy whose value is garbage (seen live on build 11.95: enum and int
+    /// values came back as large negative numbers, then as zero through the game's ToString), so the bytes are read
+    /// where IL2CPP put them: a Nullable&lt;T&gt; is laid out as { bool hasValue; T value }, value aligned to its size.
+    /// </summary>
+    public static object? NullableField(object target, string field)
+    {
+        if (target is not Il2CppObjectBase obj || obj.Pointer == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        var property = target.GetType().GetProperty(field);
+        var type = property?.PropertyType;
+        if (type == null || !type.IsGenericType || type.GetGenericTypeDefinition().FullName != "Il2CppSystem.Nullable`1")
+        {
+            return null;
+        }
+
+        var valueType = type.GetGenericArguments()[0];
+        var underlying = valueType.IsEnum ? Enum.GetUnderlyingType(valueType) : valueType;
+        var size = underlying == typeof(bool) || underlying == typeof(byte) || underlying == typeof(sbyte) ? 1
+            : underlying == typeof(short) || underlying == typeof(ushort) ? 2
+            : underlying == typeof(int) || underlying == typeof(uint) || underlying == typeof(float) ? 4
+            : underlying == typeof(long) || underlying == typeof(ulong) || underlying == typeof(double) ? 8
+            : 0;
+        if (size == 0)
+        {
+            return null;
+        }
+
+        var klass = IL2CPP.il2cpp_object_get_class(obj.Pointer);
+        var fieldInfo = IntPtr.Zero;
+        for (var k = klass; k != IntPtr.Zero && fieldInfo == IntPtr.Zero; k = IL2CPP.il2cpp_class_get_parent(k))
+        {
+            fieldInfo = IL2CPP.il2cpp_class_get_field_from_name(k, field);
+            if (fieldInfo == IntPtr.Zero)
+            {
+                fieldInfo = IL2CPP.il2cpp_class_get_field_from_name(k, $"<{field}>k__BackingField");
+            }
+        }
+
+        if (fieldInfo == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        var at = obj.Pointer + (int)IL2CPP.il2cpp_field_get_offset(fieldInfo);
+        if (System.Runtime.InteropServices.Marshal.ReadByte(at) == 0)
+        {
+            return null;
+        }
+
+        var valueAt = at + size;
+        object raw = size switch
+        {
+            1 => System.Runtime.InteropServices.Marshal.ReadByte(valueAt),
+            2 => System.Runtime.InteropServices.Marshal.ReadInt16(valueAt),
+            4 => System.Runtime.InteropServices.Marshal.ReadInt32(valueAt),
+            _ => System.Runtime.InteropServices.Marshal.ReadInt64(valueAt)
+        };
+        if (valueType.IsEnum)
+        {
+            return Enum.ToObject(valueType, raw);
+        }
+
+        if (underlying == typeof(bool))
+        {
+            return Convert.ToByte(raw) != 0;
+        }
+
+        if (underlying == typeof(float))
+        {
+            return BitConverter.Int32BitsToSingle((int)raw);
+        }
+
+        return underlying == typeof(double) ? BitConverter.Int64BitsToDouble((long)raw) : Convert.ChangeType(raw, underlying);
+    }
+
     /// <summary>The proxy cast to its real class's interop type, so that class's own members can be used.</summary>
     public static object AsRealType(object proxy)
     {
