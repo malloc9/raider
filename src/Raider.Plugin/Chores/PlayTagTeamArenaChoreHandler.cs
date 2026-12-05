@@ -179,7 +179,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
 
             seen.Add(next.OpponentId);
             var outcome = await FightOne(next.OpponentId, next.Opponent!, token);
-            log.LogInfo($"{ChoreName}: {outcome}");
+            log.LogInfo($"{ChoreName}: {LogText.Describe(outcome)}");
             report(outcome);
             switch (outcome)
             {
@@ -482,7 +482,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         var account = GetRequired(GameAccess.GetUserWrapper()!, "Account");
         if (price == null || !Convert.ToBoolean(Call(account, "IsEnough", price)))
         {
-            return new Next { Stop = $"no Tag Team Arena tokens left ({Tokens()})" };
+            return new Next { Stop = $"no Tag Team Arena tokens left ({LogText.Amount(Tokens())})" };
         }
 
         foreach (var opponent in Opponents())
@@ -491,7 +491,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             var id = Convert.ToInt64(Get(opponent, "UserId"));
             if (!seen.Contains(id) && RowFor(open, id) is { } row && Unavailable(opponent, row) == null)
             {
-                return new Next { OpponentId = id, Opponent = Get(opponent, "Name")?.ToString() ?? id.ToString() };
+                return new Next { OpponentId = id, Opponent = OpponentName(opponent, row, id) };
             }
         }
 
@@ -537,6 +537,32 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The opponent's name: the stored name, else the name the list row shows (the stored one can be empty), else
+    /// the player id.
+    /// </summary>
+    private static string OpponentName(object opponent, object row, long id)
+    {
+        if (Get(opponent, "Name")?.ToString() is { } name && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        try
+        {
+            if (Screens.Value(row, "_userName")?.ToString() is { } shown && !string.IsNullOrWhiteSpace(shown))
+            {
+                return shown;
+            }
+        }
+        catch
+        {
+            // Only for the log; the id below will do
+        }
+
+        return $"player {id}";
     }
 
     private static bool Blocked(List<Screens.OpenView> open) =>

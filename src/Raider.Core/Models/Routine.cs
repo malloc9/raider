@@ -18,8 +18,6 @@ public sealed record Routine(
         new ChoreGroup("Collect", new[]
         {
             new Chore("claim-playtime-rewards", "Claim playtime rewards", ChoreType.ClaimPlaytimeRewards),
-            // Before the shard Chores: the inbox may hold shards
-            new Chore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
             new Chore("claim-free-shop-offers", "Claim free Shop offers", ChoreType.ClaimFreeShopOffers),
             new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
             new Chore("level-up-guardian-ring", "Level up Guardian Ring champions", ChoreType.LevelUpGuardianRing),
@@ -37,6 +35,13 @@ public sealed record Routine(
             new Chore("play-classic-arena", "Play Classic Arena", ChoreType.PlayClassicArena),
             new Chore("play-tag-team-arena", "Play Tag Team Arena", ChoreType.PlayTagTeamArena),
             new Chore("fight-clan-boss", "Fight Clan Boss", ChoreType.FightClanBoss),
+        }),
+        // Spend the daily keys before they go to waste; battles too, but each on its own keys
+        new ChoreGroup("Keys", new[]
+        {
+            new Chore("play-faction-wars", "Play Faction Wars", ChoreType.PlayFactionWars),
+            new Chore("play-iron-twins-fortress", "Play Iron Twins Fortress", ChoreType.PlayIronTwinsFortress),
+            new Chore("play-doom-tower", "Play Doom Tower", ChoreType.PlayDoomTower),
         }),
         // Last: everything above has made its progress on today's quests by now
         new ChoreGroup("Rewards", new[]

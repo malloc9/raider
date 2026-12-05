@@ -16,7 +16,6 @@ public enum ChoreType
 {
     ClaimPlaytimeRewards,
     ClaimQuests,
-    CollectInbox,
     ClaimFreeShopOffers,
     BuyMarketShards,
     OpenMysteryShards,
@@ -33,5 +32,8 @@ public enum ChoreType
     UpgradeArtifacts,
     PlayDungeons,
     DoDailyQuests,
-    LevelUpGuardianRing
+    LevelUpGuardianRing,
+    PlayFactionWars,
+    PlayIronTwinsFortress,
+    PlayDoomTower
 }

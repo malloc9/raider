@@ -6,7 +6,8 @@ using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
 /// Play Classic Arena: fights each Classic Arena opponent not fought yet, one by one, on Auto, win or lose, while
-/// Classic Arena tokens last. When the list is used up it takes the free refresh if one is ready, never a paid one.
+/// Classic Arena tokens last; but only opponents whose team has less team power than the player's attack team.
+/// Others are skipped. When the list is used up it takes the free refresh if one is ready, never a paid one.
 /// <para>
 /// Fights are real battles: Raider drives the arena screens the way a player taps them, and the game plays each fight
 /// on Auto (see docs/arena-ui-findings.md). Raider never makes up a result. When Raid is on another screen (such as
@@ -15,7 +16,9 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// </para>
 /// <para>
 /// Each fight: <c>CurrentOpponentContext.OnStartClick()</c> on the opponent's row opens team selection, which the
-/// game fills with the last attack team. <c>HeroesSelectionArenaDialogContext.StartBattleClick()</c> starts the
+/// game fills with the last attack team, and shows both teams' power (<c>MySquad</c> / <c>EnemySquad</c>, each
+/// <c>TeamPower</c>); a stronger opponent is skipped by closing the dialog.
+/// <c>HeroesSelectionArenaDialogContext.StartBattleClick()</c> starts the
 /// battle (<c>BattleHUDContext</c>; Auto switched on with <c>OnChangeModeHit()</c> if it is off). The result dialog
 /// (<c>BattleFinishArenaDialogContext</c>) gives the result, and <c>OnContinueClick()</c> returns to the list.
 /// </para>
@@ -90,6 +93,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
     {
         var log = RaiderPlugin.Log;
         var fights = new List<object>();
+        var skipped = new List<object>();
         var fought = new HashSet<long>();
         string stopReason;
         while (true)
@@ -106,9 +110,9 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             var next = notThere != null ? new Next { Problem = notThere } : await MainThread.RunAsync(() => PickNext(fought));
             if (next.Problem != null)
             {
-                if (fights.Count == 0)
+                if (fights.Count == 0 && skipped.Count == 0)
                 {
-                    return new ChoreHandlerResult(false, next.Problem, new { fights });
+                    return new ChoreHandlerResult(false, next.Problem, new { fights, skipped });
                 }
 
                 stopReason = next.Problem;
@@ -138,9 +142,15 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
 
             fought.Add(next.OpponentId);
             var fight = await FightOne(next.OpponentId, next.Opponent!, token);
-            log.LogInfo($"{ChoreName}: {fight}");
-            fights.Add(fight);
+            log.LogInfo($"{ChoreName}: {LogText.Describe(fight)}");
             report(fight);
+            if (fight is Skipped)
+            {
+                skipped.Add(fight);
+                continue;
+            }
+
+            fights.Add(fight);
             if (fight is FightFailed failed)
             {
                 stopReason = failed.Reason;
@@ -148,7 +158,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             }
         }
 
-        log.LogInfo($"{ChoreName}: {fights.Count} fight(s), stopped: {stopReason}");
+        log.LogInfo($"{ChoreName}: {fights.Count} fight(s), {skipped.Count} skipped, stopped: {stopReason}");
         var done = fights.OfType<Fight>().ToList();
         return new ChoreHandlerResult(true, null, new
         {
@@ -158,6 +168,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             won = done.Count(f => f.Result == "Victory"),
             lost = done.Count(f => f.Result != "Victory"),
             fights,
+            skipped,
             tokensLeft = await MainThread.RunAsync(Tokens),
             gemsCollected = 0
         });
@@ -190,10 +201,18 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             return new FightFailed(opponentName, "the team selection screen did not open (a popup may be in the way)");
         }
 
-        // Team selection -> battle
+        // Team selection: compare the teams, then start or back out. The enemy team can show a moment after the
+        // dialog opens, so its power is read again for a few seconds while it is still 0
+        (int Ours, int Theirs) powers = await MainThread.RunAsync(() => Find(TeamDialogType) is { } d ? TeamPowers(d) : (0, 0));
+        for (var i = 0; i < 5 && powers.Theirs <= 0; i++)
+        {
+            await Task.Delay(Poll, token);
+            powers = await MainThread.RunAsync(() => Find(TeamDialogType) is { } d ? TeamPowers(d) : powers);
+        }
+
         var startProblem = await MainThread.RunAsync(() =>
         {
-            var dialog = Screens.Find(Screens.Active(), TeamDialogType);
+            var dialog = Find(TeamDialogType);
             if (dialog == null)
             {
                 return "the team selection screen closed";
@@ -204,9 +223,24 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
                 return "the team selection screen has no team ready (pick your attack team in Raid once)";
             }
 
+            // An enemy power the game has not shown (0) is not a reason to skip: the fight goes ahead as before
+            if (powers.Theirs > 0 && powers.Ours <= powers.Theirs)
+            {
+                Call(dialog, "Close");
+                return SkipMarker;
+            }
+
             Call(dialog, "StartBattleClick");
             return null;
         });
+        if (startProblem == SkipMarker)
+        {
+            // Back on the list before the next opponent
+            return await WaitFor(ArenaListType, ScreenWait, token, requireUnblocked: true) == null
+                ? new FightFailed(opponentName, "did not get back to the opponent list after skipping the opponent")
+                : new Skipped(opponentName, powers.Ours, powers.Theirs);
+        }
+
         if (startProblem != null)
         {
             return new FightFailed(opponentName, startProblem);
@@ -301,7 +335,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
                 3 => "Draw",
                 var other => $"Unknown({other})"
             };
-            return new Fight(opponentName, result, Get(dialog, "_rewardPoints")?.ToString());
+            return new Fight(opponentName, result, Get(dialog, "_rewardPoints")?.ToString(), powers.Ours, powers.Theirs);
         });
 
         // Continue does nothing while the dialog is still animating its points, so it is pressed again every few
@@ -367,6 +401,16 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
         };
     }
 
+    /// <summary>The open screen of <paramref name="contextType"/>, if any (main thread).</summary>
+    private static object? Find(string contextType) => Screens.Find(Screens.Active(), contextType);
+
+    /// <summary>The player's attack team power and the opponent's team power on team selection (main thread).</summary>
+    private static (int Ours, int Theirs) TeamPowers(object dialog) =>
+        (SquadPower(Get(dialog, "MySquad")), SquadPower(Get(dialog, "EnemySquad")));
+
+    private static int SquadPower(object? squad) =>
+        squad == null ? 0 : Convert.ToInt32(Get(AsRealType(squad), "TeamPower"));
+
     /// <summary>Waits until a screen of <paramref name="contextType"/> is open; null when it never opens.</summary>
     private static async Task<object?> WaitFor(string contextType, TimeSpan wait, CancellationToken token, bool requireUnblocked = false)
     {
@@ -404,7 +448,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
         var account = GetRequired(GameAccess.GetUserWrapper()!, "Account");
         if (price == null || !Convert.ToBoolean(Call(account, "IsEnough", price)))
         {
-            return new Next { Stop = $"no Classic Arena tokens left ({Tokens()})" };
+            return new Next { Stop = $"no Classic Arena tokens left ({LogText.Amount(Tokens())})" };
         }
 
         foreach (var opponent in Opponents())
@@ -418,7 +462,7 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
 
             if (RowFor(open, id) is { } row && Convert.ToBoolean(Screens.Value(row, "_playable")))
             {
-                return new Next { OpponentId = id, Opponent = Get(opponent, "Name")?.ToString() ?? id.ToString() };
+                return new Next { OpponentId = id, Opponent = OpponentName(opponent, row, id) };
             }
         }
 
@@ -428,7 +472,33 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
             return new Next { RefreshFree = true };
         }
 
-        return new Next { Stop = $"every listed opponent has been fought; free refresh in {Screens.Value(list, "_freeRefreshTimeLeft")}" };
+        return new Next { Stop = $"every listed opponent has been fought or skipped; free refresh in {Screens.Value(list, "_freeRefreshTimeLeft")}" };
+    }
+
+    /// <summary>
+    /// The opponent's name: the stored name, else the name the list row shows (the stored one can be empty), else
+    /// the player id.
+    /// </summary>
+    private static string OpponentName(object opponent, object row, long id)
+    {
+        if (Get(opponent, "Name")?.ToString() is { } name && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        try
+        {
+            if (Screens.Value(row, "UserName")?.ToString() is { } shown && !string.IsNullOrWhiteSpace(shown))
+            {
+                return shown;
+            }
+        }
+        catch
+        {
+            // Only for the log; the id below will do
+        }
+
+        return $"player {id}";
     }
 
     /// <summary>Something blocking the list, such as team selection, a battle or its result.</summary>
@@ -491,8 +561,17 @@ internal sealed class PlayClassicArenaChoreHandler : IChoreHandler
         public string? Problem { get; init; }
     }
 
-    /// <summary>A fight that ended, won or lost.</summary>
-    private sealed record Fight(string Opponent, string Result, string? Points);
+    /// <summary>Returned by the team selection step when the opponent is to be skipped.</summary>
+    private const string SkipMarker = "skip";
+
+    /// <summary>A fight that ended, won or lost, with both teams' power (0: the game did not show it).</summary>
+    private sealed record Fight(string Opponent, string Result, string? Points, int OurTeamPower, int EnemyTeamPower);
+
+    /// <summary>An opponent not fought because its team is at least as strong as the player's.</summary>
+    private sealed record Skipped(string Opponent, int OurTeamPower, int EnemyTeamPower)
+    {
+        public string Reason => "the opponent's team is at least as strong as yours";
+    }
 
     /// <summary>The game would not start the fight and said why; the next round of the loop checks tokens again.</summary>
     private sealed record Refused(string Opponent, string GameMessage);

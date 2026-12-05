@@ -37,9 +37,6 @@ Collect the timed playtime gifts whose timers have already finished.
 Collect every completed quest reward on the Daily, Weekly, Monthly and Advanced tabs, plus the Daily and Weekly progress chests.
 _Avoid_: Daily quests
 
-**Collect inbox**:
-Take every inbox item that needs no choice; choice packs are left alone.
-
 **Claim free Shop offers**:
 Take Shop offers that cost nothing; nothing priced in real money, gems or silver. The Shop sells gems and packs; it is not the Market.
 _Avoid_: Bank (the game's own name for the Shop), free packs
@@ -73,7 +70,7 @@ Take every chest the Clan's bosses have left for the player: Clan Boss, Hydra an
 Summon from the Portal's free summon tab as many times as the player can pay for it, up to 10 a Run. It is paid in the resource its objectives give, never in silver or gems.
 
 **Play Classic Arena**:
-Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last. When every opponent on the list has been fought, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, opened from wherever Raid is, and Raid is busy until the Chore ends.
+Fight each Classic Arena opponent not fought yet, one by one, on Auto with the last attack team, win or lose, while Classic Arena tokens last; but only opponents whose team has less team power than the attack team. Other opponents are skipped. When every opponent on the list has been fought or skipped, use the free refresh if it is ready, never a paid one. The fights are real battles played on the arena screens, opened from wherever Raid is, and Raid is busy until the Chore ends.
 
 **Play Tag Team Arena**:
 Once Tag Team Arena is unlocked for the Account (its required level reached), fight each Tag Team Arena opponent not fought yet, on Auto with the last three teams, win or lose, while Tag Team Arena tokens last; but only where at least 2 of the 3 teams have more team power than the enemy team they face (team 1 against team 1, 2 against 2, 3 against 3). Other opponents are skipped. Free refresh only, never a paid one. Real battles, like Play Classic Arena.
@@ -94,6 +91,17 @@ A step of Do Daily quests. When today's Daily quests ask for Dungeon bosses, rep
 
 **Play Campaign**:
 A step of Do Daily quests. When today's Daily quests ask for Campaign stages, Campaign bosses or spending energy, replay the hardest Campaign boss stage already beaten with 3 stars, on Auto with the last team, until those quests are done. Spends energy only; stops after 2 defeats, 20 battles, or when energy runs out. Real battles, like Play Classic Arena.
+
+**Play Faction Wars**:
+Spend each Faction Wars Crypt's daily keys on the highest stage beaten in that Crypt, Crypt after Crypt, on Auto with the last team. Stops on a Crypt when its keys run out or after 2 defeats there. Only the Crypts open today have keys, so the others are passed over. Nothing to do when no Crypt stage has been beaten or no keys are left.
+_Avoid_: Fraction Wars (the game's internal name)
+
+**Play Iron Twins Fortress**:
+Spend the daily Fortress keys on the highest Iron Twins Fortress stage beaten in a region open today, on Auto with the last team, until the keys run out or after 2 defeats. Nothing to do when no beaten region is open today.
+_Avoid_: DoubleAscend (the game's internal name)
+
+**Play Doom Tower**:
+Spend the daily Doom Tower silver keys on the highest regular floor beaten (Hard before Normal), on Auto with the last team, until the keys run out or after 2 defeats. Boss floors (gold keys) and Secret Rooms are never played.
 
 **Do Daily quests**:
 Work on today's Daily quests, then claim them. First its steps run, each only when an open quest needs it: Buy for the Market quest, Open Mystery shards, Level up champions, Upgrade artifacts, Play Dungeons, Play Campaign. Then it reads today's Daily quests, claims the completed ones, and lists each one still open with the Chores that work on it, or says Raider can't do it yet. The steps are not switched on one by one: they come with Do Daily quests. Runs after every other Chore but Claim quests. Which kinds of Daily quest Raider can do is listed in docs/daily-quests.md.

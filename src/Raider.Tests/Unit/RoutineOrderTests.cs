@@ -44,11 +44,11 @@ public sealed class RoutineOrderTests
         {
             TestDataBuilder.CreateChore("claim-quests", "Claim quests", ChoreType.ClaimQuests),
             TestDataBuilder.CreateChore("play-classic-arena", "Play Classic Arena", ChoreType.PlayClassicArena),
-            TestDataBuilder.CreateChore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
+            TestDataBuilder.CreateChore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
         });
 
         saved.RunOrder().Select(c => c.Type).Should()
-            .Equal(ChoreType.CollectInbox, ChoreType.PlayClassicArena, ChoreType.ClaimQuests);
+            .Equal(ChoreType.CollectGemMine, ChoreType.PlayClassicArena, ChoreType.ClaimQuests);
     }
 
     [Fact]
@@ -57,10 +57,10 @@ public sealed class RoutineOrderTests
         var saved = new Routine(new[]
         {
             TestDataBuilder.CreateChore("open-mystery-shards", "Open Mystery shards", ChoreType.OpenMysteryShards),
-            TestDataBuilder.CreateChore("collect-inbox", "Collect inbox", ChoreType.CollectInbox),
+            TestDataBuilder.CreateChore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
         });
 
-        saved.RunOrder().Select(c => c.Type).Should().Equal(ChoreType.CollectInbox, ChoreType.OpenMysteryShards);
+        saved.RunOrder().Select(c => c.Type).Should().Equal(ChoreType.CollectGemMine, ChoreType.OpenMysteryShards);
     }
 
     [Fact]
