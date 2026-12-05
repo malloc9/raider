@@ -78,11 +78,9 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     protected const string RegionTypeIdName = "SharedModel.Meta.Stages.RegionTypeId";
     protected const string DifficultyIdName = "SharedModel.Meta.Stages.DifficultyId";
     protected const string AreaTypeIdName = "SharedModel.Meta.Stages.AreaTypeId";
-    private const int DefaultMaxFights = 20;
     private const string ReopenTeamSelection = "reopen team selection";
     private const int MaxDefeats = 2;
 
-    private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(28);
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan BattleWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(1);
@@ -115,6 +113,12 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     }
 
     /// <summary>The open quests of QuestKinds and the stage to replay for them (main thread).</summary>
+    /// <summary>The most fights in one Run, unless the request sets maxFights.</summary>
+    protected virtual int DefaultMaxFights => 20;
+
+    /// <summary>How long the fights may take before the job is stopped.</summary>
+    protected virtual TimeSpan JobLimit => TimeSpan.FromMinutes(28);
+
     private TargetInfo Target(bool preview)
     {
         var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("no logged-in player state");

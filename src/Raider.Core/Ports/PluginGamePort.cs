@@ -34,8 +34,11 @@ public sealed class PluginGamePort : IGamePort
     /// <summary>How often a long-running Chore's job is asked how it is going.</summary>
     public TimeSpan JobPollInterval { get; set; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>The longest Raider waits for one long-running Chore (such as Play Classic Arena).</summary>
-    public TimeSpan JobTimeLimit { get; set; } = TimeSpan.FromMinutes(30);
+    /// <summary>
+    /// The longest Raider waits for one long-running Chore (such as Play Classic Arena). Each Chore's own limit in the
+    /// plugin is shorter (up to 110 minutes for the Chores that spend keys), so this only catches a job that hangs.
+    /// </summary>
+    public TimeSpan JobTimeLimit { get; set; } = TimeSpan.FromMinutes(120);
 
     /// <summary>A game port that only ever talks to the Instance running as process <paramref name="pid"/>.</summary>
     public static PluginGamePort ForInstance(PluginConnection connection, int pid, HttpMessageHandler? innerHandler = null) =>

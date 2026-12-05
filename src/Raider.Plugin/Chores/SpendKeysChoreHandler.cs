@@ -15,6 +15,11 @@ internal abstract class SpendKeysChoreHandler : ReplayStageChoreHandler
 
     protected override bool SpendsKeys => true;
 
+    // A day's keys can take many fights (Faction Wars: about 15 for two open Crypts, at about 2 minutes each), so
+    // the keys, not these limits, should end the Chore
+    protected override int DefaultMaxFights => 100;
+    protected override TimeSpan JobLimit => TimeSpan.FromMinutes(110);
+
     // Daily quests play no part in spending keys
     protected override string[] QuestKinds { get; } = Array.Empty<string>();
     protected override string NoQuestReason => "NoQuest";
