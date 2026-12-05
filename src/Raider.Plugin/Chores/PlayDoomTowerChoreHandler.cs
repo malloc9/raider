@@ -3,11 +3,14 @@ namespace Raider.Plugin.Chores;
 using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
-/// Play Doom Tower: spends Doom Tower silver keys on the highest regular floor beaten (see
-/// <see cref="SpendKeysChoreHandler"/>). Boss floors (gold keys) and Secret Rooms are never played.
+/// Play Doom Tower: spends Doom Tower silver keys on the highest boss already beaten (see
+/// <see cref="SpendKeysChoreHandler"/>). A beaten regular floor gives nothing when replayed and a beaten boss does,
+/// and silver keys are what a beaten boss costs; regular floors, bosses not yet beaten (gold keys) and Secret Rooms
+/// are never played.
 /// <para>
 /// Game side: floors are stages of AreaTypeId.DoomTower, one region per Tower rotation (DoomTower1-3), DifficultyId
-/// Normal or Hard; a boss floor's stage has <c>HasBoss</c>. The key is ResourceTypeId.DoomTowerSilverKey (701,
+/// Normal or Hard; a boss floor's stage has <c>HasBoss</c> (every tenth floor). The key is
+/// ResourceTypeId.DoomTowerSilverKey (701,
 /// <c>Resources.DoomTowerSilverKeys</c>). Team selection is ViewKey.DoomTowerHeroesSelectionDialog
 /// (HeroesSelectionDoomTowerDialogContext with its own State), the result BattleFinishDoomTowerDialogContext. Floors
 /// of a rotation that is not open now are passed over.
@@ -24,7 +27,7 @@ internal sealed class PlayDoomTowerChoreHandler : SpendKeysChoreHandler
     protected override string TeamDialogType => TeamDialog;
     protected override string TeamStateType => TeamDialog + "+State";
     protected override string ResultDialogType => ViewModelNamespace + "BattleFinishDialog.BattleFinishDoomTowerDialogContext";
-    protected override string NoStageReason => "NoDoomTowerFloorBeaten";
+    protected override string NoStageReason => "NoDoomTowerBossBeaten";
     protected override string NoKeysReason => "NoSilverKeysLeft";
 
     protected override List<StageInfo> StagesToPlay(object userWrapper, List<string> errors)
@@ -37,7 +40,7 @@ internal sealed class PlayDoomTowerChoreHandler : SpendKeysChoreHandler
             {
                 var best = HighestPassed(area, GameEnum(RegionTypeIdName, rotation), GameEnum(DifficultyIdName, difficulty),
                     $"Doom Tower {difficulty} floor", MaxFloors, rankBase, errors,
-                    include: IsRegularFloor, keyResource: SilverKey);
+                    include: IsBossFloor, keyResource: SilverKey);
                 if (best != null)
                 {
                     stages.Add(best);
@@ -49,9 +52,9 @@ internal sealed class PlayDoomTowerChoreHandler : SpendKeysChoreHandler
     }
 
     /// <summary>
-    /// A floor without a boss. Boss floors cost gold keys, so a floor counts as regular only when the game says so
-    /// (an unreadable HasBoss throws and the floor is left out) and it is not a tenth floor, where the bosses are.
+    /// A boss floor that is not a Secret Room. Only a floor the game marks with a boss counts (an unreadable HasBoss
+    /// throws and the floor is left out).
     /// </summary>
-    private static bool IsRegularFloor(object stage, int floor) =>
-        floor % 10 != 0 && !Convert.ToBoolean(GetRequired(stage, "HasBoss"));
+    private static bool IsBossFloor(object stage, int floor) =>
+        Convert.ToBoolean(GetRequired(stage, "HasBoss")) && !Convert.ToBoolean(Get(stage, "IsSecretChamber") ?? false);
 }
