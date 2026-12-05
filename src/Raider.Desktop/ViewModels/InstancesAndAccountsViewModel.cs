@@ -60,7 +60,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
     public ObservableCollection<string> LogEntries { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RunAllInstancesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunAllInstancesCommand), nameof(StopAllInstancesCommand))]
     private bool _isRunningAny;
 
     /// <summary>
@@ -175,7 +175,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
                             instance,
                             _accountStore,
                             _orchestratorForInstance,
-                            OnInstanceRunCompleted));
+                            OnInstanceRunStateChanged));
                     }
                 }
 
@@ -265,9 +265,23 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
 
     private bool CanRunAll() => !IsRunningAny && Instances.Any(i => i.CanRunNow);
 
-    private void OnInstanceRunCompleted()
+    /// <summary>Stops every Instance's Run (see <see cref="InstanceViewModel.Stop"/>).</summary>
+    [RelayCommand(CanExecute = nameof(IsRunningAny))]
+    private void StopAllInstances()
     {
-        // Update IsRunningAny based on whether any instance is still running
+        var running = Instances.Where(i => i.IsRunning).ToList();
+        foreach (var instance in running)
+        {
+            instance.Stop();
+        }
+
+        StatusMessage = $"Stopping {running.Count} instance(s)...";
+        AddLog($"Stopping runs for {running.Count} instance(s)");
+    }
+
+    private void OnInstanceRunStateChanged()
+    {
+        // A Run started or ended: update IsRunningAny from whether any instance is running
         IsRunningAny = Instances.Any(i => i.State == InstanceState.Running || i.State == InstanceState.Busy);
         
         // Re-check duplicates after runs complete

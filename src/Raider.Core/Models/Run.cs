@@ -35,5 +35,11 @@ public sealed record Run(
 public enum RunStatus
 {
     /// <summary>Every Chore in the Routine was attempted.</summary>
-    Completed
+    Completed,
+
+    /// <summary>
+    /// Stopped on request before every Chore was attempted: the Chores that finished keep their results, the one
+    /// running when the Run was stopped is not recorded, and the rest never ran.
+    /// </summary>
+    Stopped
 }

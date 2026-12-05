@@ -28,6 +28,14 @@ public sealed class FakeGamePort : IGamePort
     /// <summary>Makes executing <paramref name="chore"/> throw, like a broken connection would.</summary>
     public void SetChoreException(Chore chore, Exception exception) => _choreExceptions[chore] = exception;
 
+    private readonly Dictionary<Chore, CancellationTokenSource> _choreStops = new();
+
+    /// <summary>
+    /// Stops the Run while <paramref name="chore"/> executes: cancels <paramref name="run"/> (the Run's token source)
+    /// and throws, as the real port does when its token is cancelled during a Chore.
+    /// </summary>
+    public void StopRunDuring(Chore chore, CancellationTokenSource run) => _choreStops[chore] = run;
+
     /// <summary>
     /// Sets the game state JSON to return.
     /// </summary>
@@ -49,6 +57,12 @@ public sealed class FakeGamePort : IGamePort
     public Task<ChoreExecutionResult> ExecuteChoreAsync(Chore chore, CancellationToken cancellationToken = default)
     {
         CallLog.Add(chore.Id);
+
+        if (_choreStops.TryGetValue(chore, out var stop))
+        {
+            stop.Cancel();
+            throw new OperationCanceledException(stop.Token);
+        }
 
         if (_choreExceptions.TryGetValue(chore, out var exception))
         {

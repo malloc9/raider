@@ -55,11 +55,13 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
         var details = await MainThread.RunAsync(() => Details(Count(parameters)));
         if (details.Quest == null)
         {
+            RaiderPlugin.Log.LogInfo($"{ChoreName}: nothing to do (NoSummonQuest)");
             return new ChoreHandlerResult(true, null, new { outcome = "NothingToDo", reason = "NoSummonQuest", gemsCollected = 0, details });
         }
 
         if (details.Opening <= 0)
         {
+            RaiderPlugin.Log.LogInfo($"{ChoreName}: nothing to do ({(details.MysteryShards <= 0 ? "NoMysteryShards" : "NoneWanted")})");
             return new ChoreHandlerResult(true, null, new
             {
                 outcome = "NothingToDo",
@@ -126,6 +128,7 @@ internal sealed class OpenMysteryShardsChoreHandler : IChoreHandler
 
         await ClosePortal();
         var left = await MainThread.RunAsync(MysteryShards);
+        log.LogInfo($"{ChoreName}: {summoned} summoned, stopped: {stopped ?? $"opened the {summoned} shard(s) asked for"}, {left} Mystery shard(s) left");
         if (summoned == 0 && stopped == QuestDone)
         {
             return new ChoreHandlerResult(true, null, new { outcome = "NothingToDo", reason = "NoSummonQuest", gemsCollected = 0 });

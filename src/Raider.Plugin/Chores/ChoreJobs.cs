@@ -91,6 +91,7 @@ internal static class ChoreJobs
                 }
                 catch (OperationCanceledException)
                 {
+                    RaiderPlugin.Log.LogInfo($"{ChoreName} was stopped (time limit, or Raider asked)");
                     result = new ChoreHandlerResult(false, $"{ChoreName} was stopped (time limit, or Raider asked)",
                         new { progress = ProgressSnapshot() });
                 }

@@ -19,7 +19,7 @@ public sealed class RunContinuesAfterFailureTests
     private readonly RunOrchestrator _orchestrator;
     private readonly string _logDirectory;
 
-    private readonly Chore _first = TestDataBuilder.CreateChore("collect-inbox", "Collect inbox", ChoreType.CollectInbox);
+    private readonly Chore _first = TestDataBuilder.CreateChore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine);
     private readonly Chore _second = TestDataBuilder.CreateChore("buy-market-shards", "Buy Market shards", ChoreType.BuyMarketShards);
     private readonly Chore _third = TestDataBuilder.CreateChore("use-free-summons", "Use free summons", ChoreType.UseFreeSummons);
 
@@ -40,7 +40,7 @@ public sealed class RunContinuesAfterFailureTests
 
         var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory);
 
-        _gamePort.CallLog.Should().Equal("collect-inbox", "buy-market-shards", "use-free-summons");
+        _gamePort.CallLog.Should().Equal("collect-gem-mine", "buy-market-shards", "use-free-summons");
         run.Results.Select(r => r.Outcome).Should().Equal(ChoreOutcome.Success, ChoreOutcome.Failed, ChoreOutcome.Success);
     }
 
@@ -51,7 +51,7 @@ public sealed class RunContinuesAfterFailureTests
 
         var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory);
 
-        _gamePort.CallLog.Should().Equal("collect-inbox", "buy-market-shards", "use-free-summons");
+        _gamePort.CallLog.Should().Equal("collect-gem-mine", "buy-market-shards", "use-free-summons");
         var failed = run.Results[1];
         failed.Outcome.Should().Be(ChoreOutcome.Failed);
         failed.ErrorMessage.Should().Contain("connection reset");
@@ -61,27 +61,26 @@ public sealed class RunContinuesAfterFailureTests
     [Fact]
     public async Task SnapshotThatCannotBeSaved_DoesNotStopTheRun()
     {
-        _gamePort.SetChoreResult(_first, new ChoreExecutionResult(false, "the game server rejected CollectRewardItemCmd"));
+        _gamePort.SetChoreResult(_first, new ChoreExecutionResult(false, "the game server rejected the Gem Mine claim"));
         _snapshotService.ThrowOnSave = new IOException("disk full");
 
         var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory);
 
-        _gamePort.CallLog.Should().Equal("collect-inbox", "buy-market-shards", "use-free-summons");
+        _gamePort.CallLog.Should().Equal("collect-gem-mine", "buy-market-shards", "use-free-summons");
         run.Results[0].Outcome.Should().Be(ChoreOutcome.Failed);
         run.Results[0].SnapshotPath.Should().BeNull();
         run.Results.Skip(1).Should().OnlyContain(r => r.Outcome == ChoreOutcome.Success);
     }
 
     [Fact]
-    public async Task Cancelling_StillStopsTheRun()
+    public async Task Stopping_StillStopsTheRun()
     {
         using var cts = new CancellationTokenSource();
-        _gamePort.SetChoreException(_second, new OperationCanceledException(cts.Token));
-        cts.Cancel();
+        _gamePort.StopRunDuring(_second, cts);
 
-        var act = () => _orchestrator.ExecuteRunAsync(Account(), _logDirectory, cts.Token);
+        var run = await _orchestrator.ExecuteRunAsync(Account(), _logDirectory, cts.Token);
 
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        run.Status.Should().Be(RunStatus.Stopped);
         _gamePort.CallLog.Should().NotContain("use-free-summons");
     }
 }

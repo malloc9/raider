@@ -5,9 +5,14 @@ using Raider.Plugin.Game;
 using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
-/// A Chore that replays one PvE stage for today's Daily quests (Play Campaign, Play Dungeons): when a quest of its
-/// kinds is open, it picks a stage the player has beaten (<see cref="BestStage"/>) and replays it on Auto with the last
-/// team until those quests are completed. It spends energy only, and nothing when no such quest is open.
+/// A Chore that replays PvE stages the player has beaten, on Auto with the last team. Two kinds:
+/// <list type="bullet">
+/// <item>For today's Daily quests (Play Campaign, Play Dungeons): when a quest of its kinds is open, it replays one
+/// stage (<see cref="BestStage"/>) until those quests are completed. It spends energy only, and nothing when no such
+/// quest is open.</item>
+/// <item>Spending keys (<see cref="SpendsKeys"/>; see <see cref="SpendKeysChoreHandler"/>): it replays each stage of
+/// <see cref="StagesToPlay"/> while that stage's keys last. A stage that cannot be played goes on to the next one.</item>
+/// </list>
 /// <para>
 /// Game side: stages are <c>StaticData.StageData</c> (StaticStageData): <c>BuildStageId(AreaTypeId, RegionTypeId,
 /// DifficultyId, number)</c> (a static method) gives a stage's id (<c>StageIds(region, difficulty)</c> throws
@@ -49,16 +54,33 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     /// <summary>The stage to replay (main thread); problems reading stages go to <paramref name="errors"/>.</summary>
     protected abstract StageInfo? BestStage(object userWrapper, List<string> errors);
 
-    private const string TeamDialogType = "Client.ViewModel.Contextes.HeroesSelectionDialog.HeroesSelectionPveDialogContext";
-    private const string TeamStateType = TeamDialogType + "+State";
+    /// <summary>True for a Chore that spends keys: it plays while keys last instead of while quests are open.</summary>
+    protected virtual bool SpendsKeys => false;
+
+    /// <summary>Why there is nothing to do when no stage has keys left (key-spending Chores).</summary>
+    protected virtual string NoKeysReason => "NoKeysLeft";
+
+    /// <summary>The keys left for a stage (main thread; key-spending Chores).</summary>
+    protected virtual double KeysLeft(object userWrapper, StageInfo stage) => 0;
+
+    /// <summary>The stages to play, in order (main thread): by default the one <see cref="BestStage"/> picks.</summary>
+    protected virtual List<StageInfo> StagesToPlay(object userWrapper, List<string> errors) =>
+        BestStage(userWrapper, errors) is { } stage ? new List<StageInfo> { stage } : new List<StageInfo>();
+
+    private const string PveTeamDialogType = "Client.ViewModel.Contextes.HeroesSelectionDialog.HeroesSelectionPveDialogContext";
+
+    /// <summary>The team selection screen's context type.</summary>
+    protected virtual string TeamDialogType => PveTeamDialogType;
+
+    /// <summary>The State type that opens team selection for a stage (it has a <c>StageId</c>).</summary>
+    protected virtual string TeamStateType => PveTeamDialogType + "+State";
     private const string BattleHudType = "ECS.ViewModel.BattleHUDContext";
     protected const string RegionTypeIdName = "SharedModel.Meta.Stages.RegionTypeId";
     protected const string DifficultyIdName = "SharedModel.Meta.Stages.DifficultyId";
     protected const string AreaTypeIdName = "SharedModel.Meta.Stages.AreaTypeId";
-    private const int DefaultMaxFights = 20;
+    private const string ReopenTeamSelection = "reopen team selection";
     private const int MaxDefeats = 2;
 
-    private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(28);
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan BattleWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(1);
@@ -77,6 +99,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         var target = await MainThread.RunAsync(() => Target(preview));
         if (target.Nothing != null)
         {
+            Log($"nothing to do ({target.Nothing})");
             return new ChoreHandlerResult(true, null, new { outcome = "NothingToDo", reason = target.Nothing, gemsCollected = 0, details = target });
         }
 
@@ -86,13 +109,24 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         }
 
         var maxFights = Number(parameters, "maxFights") ?? DefaultMaxFights;
-        return ChoreJobs.Start(ChoreName, JobLimit, (report, token) => FightAll(target.Stage!, maxFights, report, token));
+        return ChoreJobs.Start(ChoreName, JobLimit, (report, token) => FightAll(target.Stages, maxFights, report, token));
     }
 
     /// <summary>The open quests of QuestKinds and the stage to replay for them (main thread).</summary>
+    /// <summary>The most fights in one Run, unless the request sets maxFights.</summary>
+    protected virtual int DefaultMaxFights => 20;
+
+    /// <summary>How long the fights may take before the job is stopped.</summary>
+    protected virtual TimeSpan JobLimit => TimeSpan.FromMinutes(28);
+
     private TargetInfo Target(bool preview)
     {
         var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("no logged-in player state");
+        if (SpendsKeys)
+        {
+            return KeysTarget(userWrapper, preview);
+        }
+
         var open = OpenQuests(userWrapper);
         var info = new TargetInfo { Quests = open.Select(q => $"{q.Description} ({q.Kind}, {q.State})").ToList() };
         if (open.Count == 0 && !preview)
@@ -106,9 +140,183 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         {
             info.Nothing = NoStageReason;
         }
+        else
+        {
+            info.Stages.Add(info.Stage);
+        }
 
         return info;
     }
+
+    /// <summary>The stages to play and the keys each has (main thread; key-spending Chores).</summary>
+    private TargetInfo KeysTarget(object userWrapper, bool preview)
+    {
+        var info = new TargetInfo();
+        var stages = StagesToPlay(userWrapper, info.Errors);
+        if (stages.Count == 0)
+        {
+            info.Nothing = NoStageReason;
+            return info;
+        }
+
+        foreach (var stage in stages)
+        {
+            var keys = KeysLeft(userWrapper, stage);
+            info.Keys[stage.ToString()] = keys;
+            var open = IsOpenToday(stage, info.Errors);
+            if (!open)
+            {
+                info.Closed.Add(stage.ToString());
+            }
+
+            if ((keys >= 1 && open) || preview)
+            {
+                info.Stages.Add(stage);
+            }
+        }
+
+        info.Stage = info.Stages.FirstOrDefault();
+        if (info.Stages.Count == 0)
+        {
+            // keys left, but every stage that could spend them is in a region closed today
+            info.Nothing = info.Closed.Any(s => info.Keys[s] >= 1) ? "NoBeatenStageOpenToday" : NoKeysReason;
+        }
+
+        return info;
+    }
+
+    /// <summary>
+    /// The highest stage beaten in one place (an area, region and difficulty), walking stage numbers from 1 until a
+    /// stage does not exist (main thread). <paramref name="include"/> can leave stages out (such as boss floors).
+    /// </summary>
+    protected static StageInfo? HighestPassed(
+        object area, object region, object difficulty, string place, int maxNumber, int rankBase,
+        List<string> errors, Func<object, int, bool>? include = null, int keyResource = 0)
+    {
+        var stageData = StageData();
+        var stats = GetRequired(GameAccess.GetUserWrapper()!, "Stages");
+        var buildStageId = BuildStageIdMethod(stageData);
+        StageInfo? best = null;
+        for (var number = 1; number <= maxNumber; number++)
+        {
+            var step = "BuildStageId";
+            try
+            {
+                var stageId = Convert.ToInt32(buildStageId.Invoke(null, new[] { area, region, difficulty, (object)number }));
+                step = "GetStageById";
+                var stage = Call(stageData, "GetStageById", stageId, false);
+                if (stage == null)
+                {
+                    break;
+                }
+
+                step = "IsPassed";
+                if (!Convert.ToBoolean(Call(stats, "IsPassed", stageId)) || (include != null && !include(stage, number)))
+                {
+                    continue;
+                }
+
+                best = new StageInfo(stageId, place, number, rankBase + number) { KeyResource = keyResource };
+            }
+            catch (Exception ex)
+            {
+                if (errors.Count < 5)
+                {
+                    errors.Add($"{place} {number} {step}: {ex.GetBaseException().Message.Split('\n')[0]}");
+                }
+
+                break;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The beaten stages of an area, read from the game's full stage list (StaticStageData.Stages), for areas whose
+    /// ids BuildStageId does not give and whose StageIds list cannot be walked (Faction Wars) (main thread).
+    /// </summary>
+    protected static List<PassedStage> PassedStagesInArea(object area, List<string> errors)
+    {
+        var stageData = StageData();
+        var stats = GetRequired(GameAccess.GetUserWrapper()!, "Stages");
+        var areaId = Convert.ToInt32(area);
+        var passed = new List<PassedStage>();
+        foreach (var stage in Items(GetRequired(stageData, "Stages")).ToList())
+        {
+            try
+            {
+                if (Convert.ToInt32(GetRequired(GetRequired(stage, "Area"), "Id")) != areaId)
+                {
+                    continue;
+                }
+
+                var stageId = Convert.ToInt32(GetRequired(stage, "Id"));
+                if (!Convert.ToBoolean(Call(stats, "IsPassed", stageId)))
+                {
+                    continue;
+                }
+
+                passed.Add(new PassedStage(
+                    stageId,
+                    Convert.ToInt32(GetRequired(GetRequired(stage, "Region"), "Id")),
+                    Convert.ToInt32(GetRequired(stage, "Difficulty")),
+                    Convert.ToInt32(GetRequired(stage, "Number"))));
+            }
+            catch (Exception ex)
+            {
+                if (errors.Count < 5)
+                {
+                    errors.Add($"stage list: {ex.GetBaseException().Message.Split('\n')[0]}");
+                }
+            }
+        }
+
+        return passed;
+    }
+
+    /// <summary>A beaten stage: its id, RegionTypeId, DifficultyId and number in the region.</summary>
+    protected sealed record PassedStage(int Id, int Region, int Difficulty, int Number);
+
+    /// <summary>
+    /// Whether the stage's region is open today: a region with OpenDays (a Fortress region, a Faction Wars Crypt) opens
+    /// on those weekdays only, by UTC, the game's day. A region without them, or one that cannot be read, counts as
+    /// open (main thread).
+    /// </summary>
+    private static bool IsOpenToday(StageInfo stage, List<string> errors)
+    {
+        try
+        {
+            var gameStage = Call(StageData(), "GetStageById", stage.Id, false);
+            var condition = gameStage == null ? null : Get(GetRequired(gameStage, "Region"), "Condition");
+            var days = Items(condition == null ? null : Get(condition, "OpenDays"))
+                .Select(day => day is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase boxed ? boxed.Unbox<int>() : Convert.ToInt32(day))
+                .ToList();
+            return days.Count == 0 || days.Contains((int)DateTime.UtcNow.DayOfWeek);
+        }
+        catch (Exception ex)
+        {
+            if (errors.Count < 5)
+            {
+                errors.Add($"{stage} open days: {ex.GetBaseException().Message.Split('\n')[0]}");
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>How much of a resource (a SharedModel.Meta.Account.ResourceTypeId value) the player has (main thread).</summary>
+    protected static double ResourceAmount(object userWrapper, int resourceTypeId)
+    {
+        var account = GetRequired(GetRequired(userWrapper, "Account"), "AccountData");
+        return Items(Get(GetRequired(account, "Resources"), "RawValues"))
+            .Where(entry => Convert.ToInt32(Get(entry, "Key")) == resourceTypeId)
+            .Sum(entry => Convert.ToDouble(Get(entry, "Value")));
+    }
+
+    /// <summary>A game enum value by name.</summary>
+    protected static object GameEnum(string typeName, string name) =>
+        Enum.Parse(GameAccess.FindGameType(typeName) ?? throw new GameMemberMissingException($"type {typeName}"), name);
 
     /// <summary>Today's Daily quests a battle on the stage works on that are not completed yet.</summary>
     private List<DoDailyQuestsChoreHandler.DailyQuest> OpenQuests(object userWrapper) =>
@@ -129,11 +337,11 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
         ?? throw new GameMemberMissingException("SharedModel.Meta.Stages.StaticStageData.BuildStageId");
 
-    private async Task<ChoreHandlerResult> FightAll(StageInfo stage, int maxFights, Action<object> report, CancellationToken token)
+    private async Task<ChoreHandlerResult> FightAll(List<StageInfo> stages, int maxFights, Action<object> report, CancellationToken token)
     {
-        var fights = new List<Fight>();
-        var defeats = 0;
-        string stopReason;
+        var fights = new List<(StageInfo Stage, Fight Fight)>();
+        var problems = new List<string>();
+        var stops = new List<string>();
 
         var busy = await OnMainThread(() =>
         {
@@ -145,71 +353,137 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             return new ChoreHandlerResult(false, $"Raid is in a battle; {ChoreName} only starts from outside one");
         }
 
-        var opened = await OpenTeamSelection(stage, token);
-        if (opened != null)
-        {
-            return new ChoreHandlerResult(false, opened, new { stage = stage.ToString() });
-        }
-
-        while (true)
+        foreach (var stage in stages)
         {
             token.ThrowIfCancellationRequested();
-            var left = await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!).Count);
-            if (left == 0)
-            {
-                stopReason = $"the {ChoreName} Daily quests are done";
-                break;
-            }
-
             if (fights.Count >= maxFights)
             {
-                stopReason = $"fought the {maxFights} fight(s) allowed";
-                break;
-            }
-
-            if (defeats >= MaxDefeats)
-            {
-                stopReason = $"lost {defeats} fights";
-                break;
-            }
-
-            Log($"fight {fights.Count + 1} on {stage}");
-            var fight = await FightOne(stage, firstFight: fights.Count == 0, token);
-            Log($"fight {fights.Count + 1}: {fight.Result ?? fight.Problem}");
-            if (fight.Problem != null)
-            {
-                stopReason = fight.Problem;
-                if (fights.Count == 0)
+                // the stage that used the last fight already says so
+                var allowed = $"fought the {maxFights} fight(s) allowed";
+                if (!stops.Any(s => s.EndsWith(allowed)))
                 {
-                    await Leave();
-                    return new ChoreHandlerResult(false, fight.Problem, new { stage = stage.ToString() });
+                    stops.Add(allowed);
                 }
 
                 break;
             }
 
-            fights.Add(fight);
+            // A key-spending Chore checks the stage's keys first: an earlier stage may have used keys it shares
+            if (SpendsKeys && await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) < 1)
+            {
+                continue;
+            }
+
+            var opened = await OpenTeamSelection(stage, token);
+            if (opened != null)
+            {
+                if (!SpendsKeys)
+                {
+                    return new ChoreHandlerResult(false, opened, new { stage = stage.ToString() });
+                }
+
+                problems.Add($"{stage}: {opened}");
+                await Leave();
+                continue;
+            }
+
+            var stop = await FightStage(stage, fights, maxFights, report, token);
+            if (stop.Failure != null)
+            {
+                return stop.Failure;
+            }
+
+            if (stop.Problem != null)
+            {
+                problems.Add($"{stage}: {stop.Problem}");
+            }
+
+            stops.Add(SpendsKeys ? $"{stage}: {stop.Reason}" : stop.Reason);
+            await Leave();
+        }
+
+        var stopReason = stops.Count == 0 ? "no stage had keys left" : string.Join("; ", stops);
+        Log($"{fights.Count} fight(s), {fights.Count(f => f.Fight.Result == "Victory")} won, stopped: {stopReason}");
+        if (SpendsKeys && fights.Count == 0 && problems.Count > 0)
+        {
+            return new ChoreHandlerResult(false, string.Join("; ", problems), new { stages = stages.Select(s => s.ToString()) });
+        }
+
+        var questsLeft = SpendsKeys
+            ? null
+            : await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!).Select(q => q.Description).ToList());
+        return new ChoreHandlerResult(true, null, new
+        {
+            outcome = fights.Count == 0 ? "NothingToDo" : "Success",
+            reason = fights.Count == 0 ? stopReason : null,
+            stopped = stopReason,
+            stage = string.Join(", ", fights.Select(f => f.Stage.ToString()).Distinct().DefaultIfEmpty(stages.FirstOrDefault()?.ToString() ?? "")),
+            fights = fights.Select(f => f.Fight.Result),
+            victories = fights.Count(f => f.Fight.Result == "Victory"),
+            problems,
+            questsLeft,
+            gemsCollected = 0
+        });
+    }
+
+    /// <summary>
+    /// Replays one stage from its open team selection until its quests are done or its keys run out, the fight limit
+    /// is reached, or <see cref="MaxDefeats"/> fights are lost.
+    /// </summary>
+    private async Task<StageStop> FightStage(
+        StageInfo stage, List<(StageInfo Stage, Fight Fight)> fights, int maxFights, Action<object> report, CancellationToken token)
+    {
+        var fought = 0;
+        var defeats = 0;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!SpendsKeys)
+            {
+                var left = await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!).Count);
+                if (left == 0)
+                {
+                    return new StageStop($"the {ChoreName} Daily quests are done");
+                }
+            }
+            else if (await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) < 1)
+            {
+                return new StageStop("no keys left");
+            }
+
+            if (fights.Count >= maxFights)
+            {
+                return new StageStop($"fought the {maxFights} fight(s) allowed");
+            }
+
+            if (defeats >= MaxDefeats)
+            {
+                return new StageStop($"lost {defeats} fights");
+            }
+
+            Log($"fight {fought + 1} on {stage}");
+            var fight = await FightOne(stage, firstFight: fought == 0, token);
+            Log($"fight {fought + 1}: {fight.Result ?? fight.Problem}");
+            if (fight.Problem != null)
+            {
+                // A Daily-quest Chore that cannot fight at all has failed, as it always has
+                if (!SpendsKeys && fights.Count == 0)
+                {
+                    await Leave();
+                    return new StageStop(fight.Problem, Failure: new ChoreHandlerResult(false, fight.Problem, new { stage = stage.ToString() }));
+                }
+
+                return new StageStop(fight.Problem, Problem: fought == 0 ? fight.Problem : null);
+            }
+
+            fought++;
+            fights.Add((stage, fight));
             report(new { stage = stage.ToString(), result = fight.Result });
             if (fight.Result != "Victory")
             {
                 defeats++;
             }
         }
-
-        await Leave();
-        var questsLeft = await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!)
-            .Select(q => q.Description).ToList());
-        return new ChoreHandlerResult(true, null, new
-        {
-            outcome = fights.Count == 0 ? "NothingToDo" : "Success",
-            reason = fights.Count == 0 ? stopReason : null,
-            stopped = stopReason,
-            stage = stage.ToString(),
-            fights = fights.Select(f => f.Result),
-            victories = fights.Count(f => f.Result == "Victory"),
-            questsLeft,
-            gemsCollected = 0
-        });
     }
 
     /// <summary>Opens team selection for the stage; null when it is open and has a team ready.</summary>
@@ -243,8 +517,17 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             var open = Screens.Active();
             if (!firstFight && Screens.Find(open, ResultDialogType) is { } result)
             {
-                Call(result, "OnQuickRestartPressed");
-                return null;
+                try
+                {
+                    Call(result, "OnQuickRestartPressed");
+                    return null;
+                }
+                catch (GameMemberMissingException)
+                {
+                    // A result screen without quick restart: back to team selection for the next fight
+                    Call(result, "Close");
+                    return ReopenTeamSelection;
+                }
             }
 
             if (Screens.Find(open, TeamDialogType) is not { } dialog)
@@ -260,6 +543,13 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             Call(dialog, "StartBattleClick");
             return null;
         });
+        if (startProblem == ReopenTeamSelection)
+        {
+            await Leave();
+            var reopened = await OpenTeamSelection(stage, token);
+            return reopened != null ? new Fight(null, reopened) : await FightOne(stage, firstFight: true, token);
+        }
+
         if (startProblem != null)
         {
             return new Fight(null, startProblem);
@@ -469,14 +759,23 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         public string? Nothing { get; set; }
         public StageInfo? Stage { get; set; }
         public string? StageName => Stage?.ToString();
+        public List<StageInfo> Stages { get; } = new();
+        public Dictionary<string, double> Keys { get; } = new();
+        public List<string> Closed { get; } = new();
         public List<string> Errors { get; } = new();
     }
 
     /// <summary>A stage: its id, where it is (such as "Hard 9" or "Dragon's Lair Normal") and its number.</summary>
     internal sealed record StageInfo(int Id, string Place, int Number, int Rank)
     {
+        /// <summary>The key resource (a ResourceTypeId value) a battle on the stage costs, for key-spending Chores.</summary>
+        public int KeyResource { get; init; }
+
         public override string ToString() => $"{Place}-{Number}";
     }
 
     private sealed record Fight(string? Result, string? Problem);
+
+    /// <summary>Why one stage stopped; <c>Problem</c> when it could not be fought at all, <c>Failure</c> to end the Chore.</summary>
+    private sealed record StageStop(string Reason, string? Problem = null, ChoreHandlerResult? Failure = null);
 }

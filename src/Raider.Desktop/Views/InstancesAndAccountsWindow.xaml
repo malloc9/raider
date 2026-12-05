@@ -40,6 +40,9 @@
                         IsEnabled="{Binding IsRunningAny, Converter={StaticResource InverseBooleanConverter}}"
                         MinWidth="120"
                         Background="#107C10" Foreground="White" BorderThickness="0" Margin="12,0,0,0" />
+                <Button Content="Stop All" Command="{Binding StopAllInstancesCommand}"
+                        MinWidth="120"
+                        Background="#C42B1C" Foreground="White" BorderThickness="0" Margin="12,0,0,0" />
                 <ProgressBar Width="100" Height="20" IsIndeterminate="True" 
                              Visibility="{Binding IsRefreshing, Converter={StaticResource BooleanToVisibilityConverter}}"
                              VerticalAlignment="Center" Margin="12,0,0,0" />
@@ -127,10 +130,18 @@
                                 <GridViewColumn Header="Action" Width="100">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="Run now" 
-                                                    Command="{Binding RunNowCommand}" 
-                                                    MinWidth="80" Padding="4,2"
-                                                    FontSize="12" />
+                                            <Grid>
+                                                <Button Content="Run now" 
+                                                        Command="{Binding RunNowCommand}" 
+                                                        Visibility="{Binding IsNotRunning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        MinWidth="80" Padding="4,2"
+                                                        FontSize="12" />
+                                                <Button Content="Stop"
+                                                        Command="{Binding StopCommand}"
+                                                        Visibility="{Binding IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        MinWidth="80" Padding="4,2"
+                                                        FontSize="12" />
+                                            </Grid>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>

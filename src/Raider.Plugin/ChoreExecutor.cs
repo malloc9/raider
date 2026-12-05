@@ -22,7 +22,6 @@ internal sealed class ChoreExecutor
         {
             { "ClaimPlaytimeRewards", new ClaimPlaytimeRewardsChoreHandler() },
             { "ClaimQuests", new ClaimQuestsChoreHandler() },
-            { "CollectInbox", new CollectInboxChoreHandler() },
             { "ClaimFreeShopOffers", new ClaimFreeShopOffersChoreHandler() },
             { "BuyMarketShards", new BuyMarketShardsChoreHandler() },
             { "OpenMysteryShards", new OpenMysteryShardsChoreHandler() },
@@ -39,6 +38,9 @@ internal sealed class ChoreExecutor
             { "LevelUpChampions", new LevelUpChampionsChoreHandler() },
             { "PlayDungeons", new PlayDungeonsChoreHandler() },
             { "PlayCampaign", new PlayCampaignChoreHandler() },
+            { "PlayFactionWars", new PlayFactionWarsChoreHandler() },
+            { "PlayIronTwinsFortress", new PlayIronTwinsFortressChoreHandler() },
+            { "PlayDoomTower", new PlayDoomTowerChoreHandler() },
             { "DoDailyQuests", new DoDailyQuestsChoreHandler() }
         };
     }

@@ -29,7 +29,9 @@ public sealed class RunOrchestrator
     }
 
     /// <summary>
-    /// Executes a complete Run for the given account.
+    /// Executes a complete Run for the given account. Cancelling <paramref name="cancellationToken"/> stops the Run:
+    /// the Chore running then is asked to stop and is not recorded, no further Chore starts, and the Run comes back
+    /// <see cref="RunStatus.Stopped"/> with the results of the Chores that finished.
     /// </summary>
     public async Task<Run> ExecuteRunAsync(
         Account account,
@@ -41,8 +43,20 @@ public sealed class RunOrchestrator
         
         _logger.LogInformation("Starting run {RunId} for account {AccountId}", runId, account.Id);
 
+        var results = new List<ChoreResult>();
+        string? stoppedDuring = null;
+
         // Get actual game build
-        var actualGameBuild = await _gamePort.GetGameBuildAsync(cancellationToken);
+        GameBuild actualGameBuild;
+        try
+        {
+            actualGameBuild = await _gamePort.GetGameBuildAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Stopped(runId, account, GameBuild.Unknown, results, startedAt, logDirectory, null);
+        }
+
         // An Unknown target means no build is pinned, so nothing can be a mismatch
         var isBuildMismatch = _targetedGameBuild != GameBuild.Unknown && !_targetedGameBuild.Matches(actualGameBuild);
         
@@ -54,11 +68,14 @@ public sealed class RunOrchestrator
                 actualGameBuild.Version);
         }
 
-        var results = new List<ChoreResult>();
-
         // Always in Run order: the order is fixed by Raider, not by how the Routine was saved
         foreach (var chore in account.Routine.RunOrder())
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, null);
+            }
+
             var choreStartedAt = DateTimeOffset.UtcNow;
             _logger.LogInformation("Executing chore {ChoreId} ({ChoreName})", chore.Id, chore.Name);
 
@@ -70,7 +87,8 @@ public sealed class RunOrchestrator
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                throw;
+                // Stopped while this Chore ran: it is not recorded, as it neither finished nor failed
+                return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, chore.Name);
             }
             catch (Exception ex)
             {
@@ -119,7 +137,8 @@ public sealed class RunOrchestrator
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    throw;
+                    // Stopped while the snapshot was taken: the failure is kept, without a snapshot
+                    stoppedDuring = chore.Name;
                 }
                 catch (Exception ex)
                 {
@@ -136,6 +155,10 @@ public sealed class RunOrchestrator
             }
 
             results.Add(choreResult);
+            if (stoppedDuring != null)
+            {
+                return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, stoppedDuring);
+            }
         }
 
         var completedAt = DateTimeOffset.UtcNow;
@@ -173,6 +196,29 @@ public sealed class RunOrchestrator
     }
 
     /// <summary>
+    /// A Run stopped on request, with the results so far. No failure notification is shown: stopping is not an error,
+    /// and the person who stopped it is looking at Raider.
+    /// </summary>
+    private Run Stopped(
+        string runId, Account account, GameBuild actualGameBuild, List<ChoreResult> results, DateTimeOffset startedAt,
+        string logDirectory, string? choreName)
+    {
+        var message = choreName != null ? $"Stopped during {choreName}" : "Stopped before the next Chore";
+        _logger.LogInformation("Run {RunId} stopped: {Message}; {Count} Chore(s) finished", runId, message, results.Count);
+        return new Run(
+            runId,
+            account,
+            _targetedGameBuild,
+            actualGameBuild,
+            results,
+            startedAt,
+            DateTimeOffset.UtcNow,
+            logDirectory,
+            RunStatus.Stopped,
+            message);
+    }
+
+    /// <summary>
     /// Runs several Accounts one at a time, in the given order.
     /// Each Account's logs and snapshots go to its own subfolder of <paramref name="logDirectory"/>.
     /// </summary>
@@ -185,9 +231,14 @@ public sealed class RunOrchestrator
 
         foreach (var account in accounts)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             var accountLogDirectory = Path.Combine(logDirectory, account.Id);
-            runs.Add(await ExecuteRunAsync(account, accountLogDirectory, cancellationToken));
+            var run = await ExecuteRunAsync(account, accountLogDirectory, cancellationToken);
+            runs.Add(run);
+            if (run.Status == RunStatus.Stopped)
+            {
+                // Stopping stops every Account still to go, too
+                break;
+            }
         }
 
         return runs;

@@ -36,7 +36,7 @@ internal static class GameCommands
     {
         var log = RaiderPlugin.Log;
         var shortName = commandTypeName[(commandTypeName.LastIndexOf('.') + 1)..];
-        var description = $"{shortName}({string.Join(", ", args)})";
+        var description = $"{shortName}({string.Join(", ", args.Select(LogText.Value))})";
         var answer = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = DateTime.UtcNow;
 
