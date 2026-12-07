@@ -28,6 +28,13 @@ public sealed class PluginConnection
         InstanceRegistration.ReadAll(_instancesDirectory).MaxBy(r => r.ProcessStart);
 
     /// <summary>The registration of the Instance running as process <paramref name="pid"/>, or null when it has none.</summary>
+    /// <summary>
+    /// Deletes the registrations of Raid processes that no longer run (the game crashed or was killed, so its plugin
+    /// never removed its file). <paramref name="processStartOf"/> replaces the check against Windows in tests.
+    /// </summary>
+    public int DeleteDeadRegistrations(Func<int, DateTimeOffset?>? processStartOf = null) =>
+        InstanceRegistration.DeleteDead(_instancesDirectory, processStartOf);
+
     public InstanceRegistration? InstanceFor(int pid) =>
         InstanceRegistration.ReadAll(_instancesDirectory).FirstOrDefault(r => r.Pid == pid);
 

@@ -94,4 +94,78 @@ public sealed class PluginInstallerServiceTests
         token.Should().NotContain("=");
         token.Should().NotContain("=");
     }
+    private string PluginsPath()
+    {
+        var path = Path.Combine(_testGamePath, "BepInEx", "plugins");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    [Fact]
+    public void DeleteOldPluginBuilds_RemovesEverySetAsideBuild_AndNothingElse()
+    {
+        var plugins = PluginsPath();
+        foreach (var name in new[] { "Raider.Plugin.dll", "Raider.Plugin.dll.old-locked", "Raider.Plugin.dll.old-locked2", "Raider.Plugin.dll.old-locked10", "Other.dll" })
+            File.WriteAllText(Path.Combine(plugins, name), "x");
+
+        PluginInstallerService.DeleteOldPluginBuilds(plugins).Should().Be(3);
+
+        Directory.GetFiles(plugins).Select(Path.GetFileName).Should().BeEquivalentTo("Raider.Plugin.dll", "Other.dll");
+    }
+
+    [Fact]
+    public void DeleteOldPluginBuilds_LeavesOneThatIsStillLoaded()
+    {
+        var plugins = PluginsPath();
+        var loaded = Path.Combine(plugins, "Raider.Plugin.dll.old-locked");
+        File.WriteAllText(loaded, "x");
+        File.WriteAllText(Path.Combine(plugins, "Raider.Plugin.dll.old-locked2"), "x");
+
+        using (new FileStream(loaded, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            PluginInstallerService.DeleteOldPluginBuilds(plugins).Should().Be(1);
+        }
+
+        File.Exists(loaded).Should().BeTrue();
+    }
+
+    [Fact]
+    public void DeleteOldPluginBuilds_WithNoPluginsFolder_DeletesNothing()
+    {
+        PluginInstallerService.DeleteOldPluginBuilds(Path.Combine(_testGamePath, "missing")).Should().Be(0);
+    }
+
+    [Fact]
+    public void ReplacePluginDll_WhenTheGameHasItLoaded_SetsItAsideUnderTheFirstFreeName()
+    {
+        var plugins = PluginsPath();
+        var source = Path.Combine(_testGamePath, "new.dll");
+        File.WriteAllText(source, "new");
+        var target = Path.Combine(plugins, "Raider.Plugin.dll");
+        File.WriteAllText(target, "old");
+        File.WriteAllText(target + ".old-locked", "older");
+
+        // Like a loaded assembly: readable and renamable, but not writable
+        using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            PluginInstallerService.ReplacePluginDll(source, plugins);
+        }
+
+        File.ReadAllText(target).Should().Be("new");
+        File.ReadAllText(target + ".old-locked2").Should().Be("old");
+    }
+
+    [Fact]
+    public void ReplacePluginDll_WhenNothingHoldsIt_Overwrites()
+    {
+        var plugins = PluginsPath();
+        var source = Path.Combine(_testGamePath, "new.dll");
+        File.WriteAllText(source, "new");
+        File.WriteAllText(Path.Combine(plugins, "Raider.Plugin.dll"), "old");
+
+        PluginInstallerService.ReplacePluginDll(source, plugins);
+
+        File.ReadAllText(Path.Combine(plugins, "Raider.Plugin.dll")).Should().Be("new");
+        Directory.GetFiles(plugins).Should().ContainSingle();
+    }
 }

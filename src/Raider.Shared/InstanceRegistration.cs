@@ -67,6 +67,66 @@ public sealed record InstanceRegistration(int Pid, int Port, DateTimeOffset Proc
         }
     }
 
+    /// <summary>
+    /// How far a registration's <see cref="ProcessStart"/> may be from the process's own start time and still be that
+    /// process (the two are read at different moments and rounded differently).
+    /// </summary>
+    private static readonly TimeSpan StartTolerance = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Deletes the registrations of Raid processes that are gone: a plugin removes its own file when the game closes,
+    /// but not when the game crashes or is killed. A registration is dead when no process has its pid, or when one does
+    /// but started at another time (Windows reused the pid). When a process's start time cannot be read, its file is
+    /// kept. <paramref name="processStartOf"/> gives a running process's start time, <see cref="UnknownStart"/> when it
+    /// cannot be read, or null when no process has that pid; by default it asks Windows. Returns how many were deleted.
+    /// </summary>
+    public static int DeleteDead(string directory, Func<int, DateTimeOffset?>? processStartOf = null)
+    {
+        processStartOf ??= RunningProcessStart;
+        var deleted = 0;
+        foreach (var registration in ReadAll(directory))
+        {
+            var started = processStartOf(registration.Pid);
+            var alive = started == UnknownStart
+                        || (started is { } start && (start - registration.ProcessStart).Duration() <= StartTolerance);
+            if (!alive)
+            {
+                Delete(directory, registration.Pid);
+                deleted += File.Exists(FilePath(directory, registration.Pid)) ? 0 : 1;
+            }
+        }
+
+        return deleted;
+    }
+
+    /// <summary>A process that runs, but whose start time could not be read (such as an elevated one).</summary>
+    public static readonly DateTimeOffset UnknownStart = DateTimeOffset.MinValue;
+
+    private static DateTimeOffset? RunningProcessStart(int pid)
+    {
+        System.Diagnostics.Process process;
+        try
+        {
+            process = System.Diagnostics.Process.GetProcessById(pid);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+
+        using (process)
+        {
+            try
+            {
+                return process.HasExited ? null : process.StartTime.ToUniversalTime();
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            {
+                return UnknownStart;
+            }
+        }
+    }
+
     /// <summary>Reads every registration in <paramref name="directory"/>, skipping files that are not one.</summary>
     public static IReadOnlyList<InstanceRegistration> ReadAll(string directory)
     {

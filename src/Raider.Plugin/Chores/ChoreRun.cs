@@ -163,7 +163,9 @@ internal static class ChoreRun
                 unconfirmed,
                 skipped,
                 notAttempted,
-                gemsCollected = done.Sum(c => c.Gems)
+                gemsCollected = done.Sum(c => c.Gems),
+                // What the plan saw, such as a Claim Chore's unreadable sources, is kept when something was done too
+                details = chorePlan.Details
             });
         }
         catch (Exception ex)

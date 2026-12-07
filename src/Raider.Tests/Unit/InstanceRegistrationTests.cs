@@ -89,4 +89,41 @@ public sealed class InstanceRegistrationTests : IDisposable
         new InstanceRegistration(1, 50123, DateTimeOffset.UnixEpoch).BaseUrl
             .Should().Be(new Uri("http://localhost:50123/raider/"));
     }
+    private static readonly DateTimeOffset Started = DateTimeOffset.Parse("2026-12-07T08:00:00Z");
+
+    [Fact]
+    public void DeleteDead_RemovesGoneAndReusedPids_KeepsLiveAndUnreadableOnes()
+    {
+        new InstanceRegistration(10, 50010, Started).WriteTo(_directory); // still running
+        new InstanceRegistration(11, 50011, Started).WriteTo(_directory); // gone
+        new InstanceRegistration(12, 50012, Started).WriteTo(_directory); // pid reused by a later process
+        new InstanceRegistration(13, 50013, Started).WriteTo(_directory); // running, start time unreadable
+
+        var deleted = InstanceRegistration.DeleteDead(_directory, pid => pid switch
+        {
+            10 => Started.AddMilliseconds(400),
+            12 => Started.AddHours(3),
+            13 => InstanceRegistration.UnknownStart,
+            _ => null
+        });
+
+        deleted.Should().Be(2);
+        InstanceRegistration.ReadAll(_directory).Select(r => r.Pid).Should().BeEquivalentTo(new[] { 10, 13 });
+    }
+
+    [Fact]
+    public void DeleteDead_WithNoFolder_DeletesNothing()
+    {
+        InstanceRegistration.DeleteDead(_directory, _ => null).Should().Be(0);
+    }
+
+    [Fact]
+    public void DeleteDead_ByDefault_KeepsThisProcess()
+    {
+        var self = System.Diagnostics.Process.GetCurrentProcess();
+        new InstanceRegistration(self.Id, 50000, self.StartTime.ToUniversalTime()).WriteTo(_directory);
+
+        InstanceRegistration.DeleteDead(_directory).Should().Be(0);
+        InstanceRegistration.ReadAll(_directory).Should().ContainSingle();
+    }
 }
