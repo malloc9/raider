@@ -15,7 +15,11 @@ internal static class RunSummary
     public static string Running(RunProgress progress) =>
         $"▶ {progress.Chore.Name} ({progress.Number} of {progress.Count})";
 
-    /// <summary>✓ done, – nothing to do (with the plugin's reason), or ✗ failed.</summary>
+    /// <summary>Problems listed on a Chore's line before the rest are counted.</summary>
+    private const int MaxProblemsShown = 3;
+
+    /// <summary>✓ done, ⚠ done with problems (some claims failed, a source unreadable), – nothing to do (with the
+    /// plugin's reason), or ✗ failed.</summary>
     public static string Describe(ChoreResult result)
     {
         if (result.IsFailure)
@@ -23,9 +27,17 @@ internal static class RunSummary
 
         var outcome = ReadString(result.Data, "outcome");
         var reason = ReadString(result.Data, "reason");
-        return outcome == "NothingToDo"
-            ? $"– {result.Chore.Name}: nothing to do{(reason != null ? $" ({reason})" : "")}"
-            : $"✓ {result.Chore.Name}: done";
+        if (outcome == "NothingToDo")
+            return $"– {result.Chore.Name}: nothing to do{(reason != null ? $" ({reason})" : "")}";
+
+        var problems = ChoreProblems.Of(result);
+        if (problems.Count == 0)
+            return $"✓ {result.Chore.Name}: done";
+
+        // Part of it went wrong: shown, not hidden behind "done"; the plugin log has the rest
+        var shown = string.Join("; ", problems.Take(MaxProblemsShown));
+        var more = problems.Count > MaxProblemsShown ? $"; and {problems.Count - MaxProblemsShown} more" : "";
+        return $"⚠ {result.Chore.Name}: done, with {problems.Count} problem{(problems.Count == 1 ? "" : "s")}: {shown}{more}";
     }
 
     private static string? ReadString(object? data, string name) =>

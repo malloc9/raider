@@ -211,12 +211,13 @@ public sealed class RunOrchestratorTests
         snapshot.Result.Chore.Id.Should().Be("chore-1");
         snapshot.Result.Outcome.Should().Be(ChoreOutcome.Failed);
         snapshot.Result.ErrorMessage.Should().Be("Test error");
-        snapshot.Result.SnapshotPath.Should().NotBeNullOrEmpty();
         snapshot.GameStateJson.Should().Contain("player");
         snapshot.PluginLogExcerpt.Should().Contain("ERROR");
-        
-        // The snapshot path should be in the log directory
-        snapshot.Result.SnapshotPath!.Should().StartWith(_logDirectory);
+
+        // The path is known only once the snapshot is saved, so the Run's result carries it, not the one saved
+        var failed = run.Results.Single(r => r.Chore.Id == "chore-1");
+        failed.SnapshotPath.Should().Be(_snapshotService.LastSnapshotPath);
+        failed.SnapshotPath!.Should().StartWith(_logDirectory);
     }
 
     [Fact]

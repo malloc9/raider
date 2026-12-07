@@ -29,6 +29,15 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
     {
         var instances = new List<Instance>();
 
+        // A crashed or killed game leaves its registration behind; clear those before reading the live ones
+        try
+        {
+            _connection.DeleteDeadRegistrations();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
         foreach (var process in Process.GetProcessesByName(RaidProcessName))
         {
             cancellationToken.ThrowIfCancellationRequested();

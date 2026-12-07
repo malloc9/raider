@@ -58,7 +58,8 @@ public sealed class PluginInstallerService : IPluginInstallerService
             progress?.Report("Installing Raider plugin...");
             var pluginsPath = Path.Combine(gamePath, "BepInEx", "plugins");
             Directory.CreateDirectory(pluginsPath);
-            File.Copy(_pluginDllPath, Path.Combine(pluginsPath, "Raider.Plugin.dll"), overwrite: true);
+            DeleteOldPluginBuilds(pluginsPath);
+            ReplacePluginDll(_pluginDllPath, pluginsPath);
 
             progress?.Report("Writing configuration...");
             await WritePluginConfigAsync(gamePath, token, cancellationToken);
@@ -163,6 +164,59 @@ public sealed class PluginInstallerService : IPluginInstallerService
         };
 
         return required.Where(relative => !File.Exists(Path.Combine(gamePath, relative))).ToList();
+    }
+
+    private const string PluginDllName = "Raider.Plugin.dll";
+    private const string OldBuildSuffix = ".old-locked";
+
+    /// <summary>
+    /// Deletes the plugin builds set aside while the game had them loaded (<c>Raider.Plugin.dll.old-locked</c>,
+    /// <c>.old-locked2</c> and so on). One the game still has loaded cannot be deleted and is left for a later install.
+    /// Returns how many were deleted.
+    /// </summary>
+    public static int DeleteOldPluginBuilds(string pluginsPath)
+    {
+        if (!Directory.Exists(pluginsPath))
+            return 0;
+
+        var deleted = 0;
+        foreach (var path in Directory.EnumerateFiles(pluginsPath, PluginDllName + OldBuildSuffix + "*"))
+        {
+            try
+            {
+                File.Delete(path);
+                deleted++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Still loaded by a running game
+            }
+        }
+
+        return deleted;
+    }
+
+    /// <summary>
+    /// Copies the plugin into <paramref name="pluginsPath"/>. A running game keeps its plugin loaded, so the file cannot
+    /// be overwritten, but it can be renamed: the loaded build is set aside as the first free
+    /// <c>.old-locked</c> name and the new one takes its place, to load at the game's next start.
+    /// </summary>
+    public static void ReplacePluginDll(string sourceDll, string pluginsPath)
+    {
+        var target = Path.Combine(pluginsPath, PluginDllName);
+        try
+        {
+            File.Copy(sourceDll, target, overwrite: true);
+        }
+        catch (IOException) when (File.Exists(target))
+        {
+            var aside = target + OldBuildSuffix;
+            for (var n = 2; File.Exists(aside); n++)
+                aside = target + OldBuildSuffix + n;
+
+            File.Move(target, aside);
+            File.Copy(sourceDll, target);
+        }
     }
 
     /// <summary>
