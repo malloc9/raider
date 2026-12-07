@@ -38,5 +38,8 @@ public enum ChoreType
     PlayDoomTower,
     ClaimLoginRewards,
     ClaimArenaRewards,
-    ClaimClanRewards
+    ClaimClanRewards,
+    DoMissions,
+    PlayMissionCampaign,
+    PlayMissionDungeons
 }

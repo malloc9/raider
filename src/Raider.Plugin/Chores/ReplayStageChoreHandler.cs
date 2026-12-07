@@ -105,7 +105,11 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
 
         if (Flag(parameters, "dryRun"))
         {
-            return new ChoreHandlerResult(true, null, new { outcome = "DryRun", gemsCollected = 0, details = target });
+            // probeTeam (with dryRun only): open team selection, cut the team down as a battle would, report it, leave
+            var team = Flag(parameters, "probeTeam") && target.Stage is { MaxChampions: not null } probed
+                ? await ProbeTeam(probed)
+                : null;
+            return new ChoreHandlerResult(true, null, new { outcome = "DryRun", gemsCollected = 0, details = target, team });
         }
 
         var maxFights = Number(parameters, "maxFights") ?? DefaultMaxFights;
@@ -115,6 +119,12 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     /// <summary>The open quests of QuestKinds and the stage to replay for them (main thread).</summary>
     /// <summary>The most fights in one Run, unless the request sets maxFights.</summary>
     protected virtual int DefaultMaxFights => 20;
+
+    /// <summary>
+    /// Stop after this many wins in a row that change nothing in <see cref="OpenQuests"/>, or null never to (a quest
+    /// whose lines do not show its progress). The game may not be counting the battles at all.
+    /// </summary>
+    protected virtual int? WinsWithoutProgressLimit => null;
 
     /// <summary>How long the fights may take before the job is stopped.</summary>
     protected virtual TimeSpan JobLimit => TimeSpan.FromMinutes(28);
@@ -283,7 +293,7 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     /// on those weekdays only, by UTC, the game's day. A region without them, or one that cannot be read, counts as
     /// open (main thread).
     /// </summary>
-    private static bool IsOpenToday(StageInfo stage, List<string> errors)
+    protected static bool IsOpenToday(StageInfo stage, List<string> errors)
     {
         try
         {
@@ -440,17 +450,32 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     {
         var fought = 0;
         var defeats = 0;
+        var winsWithoutProgress = 0;
+        string? lastProgress = null;
         double? keysBeforeWin = null;
         while (true)
         {
             token.ThrowIfCancellationRequested();
             if (!SpendsKeys)
             {
-                var left = await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!).Count);
-                if (left == 0)
+                var open = await OnMainThread(() => OpenQuests(GameAccess.GetUserWrapper()!));
+                if (open.Count == 0)
                 {
                     return new StageStop($"the {ChoreName} quests are done");
                 }
+
+                // Wins that leave the quests exactly as they were are not counting: replaying would never end them
+                var progress = string.Join("\n", open);
+                if (WinsWithoutProgressLimit is { } limit)
+                {
+                    winsWithoutProgress = progress == lastProgress ? winsWithoutProgress : 0;
+                    if (winsWithoutProgress >= limit)
+                    {
+                        return new StageStop($"{winsWithoutProgress} win(s) made no progress on {open[0]}");
+                    }
+                }
+
+                lastProgress = progress;
             }
             else
             {
@@ -502,7 +527,12 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
                 defeats++;
                 keysBeforeWin = null;
             }
-            else if (SpendsKeys)
+            else
+            {
+                winsWithoutProgress++;
+            }
+
+            if (fight.Result == "Victory" && SpendsKeys)
             {
                 keysBeforeWin = keysBeforeFight;
             }
@@ -561,6 +591,11 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             if (!Convert.ToBoolean(Screens.Value(dialog, "BattleButtonEnabled")) || !Convert.ToBoolean(Call(dialog, "HasSelectedHeroes")))
             {
                 return $"the {ChoreName} team selection screen has no team ready (play the stage once in Raid to set a team)";
+            }
+
+            if (stage.MaxChampions is { } most && TrimTeam(dialog, most) is { } trimProblem)
+            {
+                return trimProblem;
             }
 
             Call(dialog, "StartBattleClick");
@@ -672,6 +707,85 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             };
             return new Fight(result, null);
         });
+    }
+
+    /// <summary>
+    /// Takes champions off the open team selection until at most <paramref name="most"/> are on it, the weakest
+    /// (by power) first, as tapping their slots would (main thread). Null when the team is ready, else why not.
+    /// </summary>
+    private string? TrimTeam(object dialog, int most)
+    {
+        // The list hands out its slots as IContext proxies; their HeroId is on the real HeroSlotContext
+        var slots = Items(Get(GetRequired(dialog, "MySquad"), "Squad")).Select(AsRealType).ToList();
+        var filled = slots
+            .Select(slot => (Slot: slot, HeroId: Convert.ToInt32(Get(slot, "HeroId") ?? 0)))
+            .Where(s => s.HeroId > 0 && Convert.ToBoolean(Get(s.Slot, "Filled")))
+            .ToList();
+        if (filled.Count > most)
+        {
+            var heroes = GetRequired(GameAccess.GetUserWrapper()!, "Heroes");
+            foreach (var weak in filled.OrderByDescending(s => PowerOf(heroes, s.HeroId)).Skip(most))
+            {
+                Call(weak.Slot, "Clear");
+            }
+
+            try
+            {
+                Call(dialog, "UpdateSelection");
+            }
+            catch (GameMemberMissingException)
+            {
+                // a team screen without it refreshes on its own
+            }
+        }
+
+        var selected = Items(Call(dialog, "SelectedHeroIds")).Count();
+        if (selected == 0)
+        {
+            return $"the {ChoreName} team selection screen has no team ready (play the stage once in Raid to set a team)";
+        }
+
+        return selected > most
+            ? $"could not take the team down to {most} champions for the stars ({selected} still on it)"
+            : null;
+    }
+
+    private static double PowerOf(object heroes, int heroId)
+    {
+        var hero = Call(heroes, "GetHero", heroId);
+        return hero != null && NullableField(hero, "Power") is { } power ? Convert.ToDouble(power) : 0;
+    }
+
+    /// <summary>For a dry run: the team a battle on the stage would take, and the stars the game says it can earn.</summary>
+    private async Task<object> ProbeTeam(StageInfo stage)
+    {
+        var opened = await OpenTeamSelection(stage, CancellationToken.None);
+        if (opened != null)
+        {
+            return new { problem = opened };
+        }
+
+        try
+        {
+            return await OnMainThread(() =>
+            {
+                var dialog = Screens.Find(Screens.Active(), TeamDialogType) ?? throw new GameStateException("team selection closed");
+                var before = Items(Call(dialog, "SelectedHeroIds")).Count();
+                var problem = TrimTeam(dialog, stage.MaxChampions!.Value);
+                var after = Items(Call(dialog, "SelectedHeroIds")).Select(id => Convert.ToInt32(id)).ToList();
+                var stats = GetRequired(GameAccess.GetUserWrapper()!, "Stages");
+                var stars = Enumerable.Range(1, 5)
+                    .ToDictionary(n => $"{n} champions, none lost", n => Call(stats, "CalcStoryStars", 60f, n, 0, true)?.ToString());
+                var conditions = Items(Get(dialog, "_starsCondition")).Select(AsRealType)
+                    .Select(c => Screens.Value(c, "_condition")?.ToString())
+                    .ToList();
+                return (object)new { before, after, problem, starsByTeamSize = stars, starConditions = conditions };
+            });
+        }
+        finally
+        {
+            await Leave();
+        }
     }
 
     /// <summary>Closes the result screen or team selection, whichever is open.</summary>
@@ -793,6 +907,12 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     {
         /// <summary>The key resource (a ResourceTypeId value) a battle on the stage costs, for key-spending Chores.</summary>
         public int KeyResource { get; init; }
+
+        /// <summary>
+        /// The most champions to take into the battle, or null for the whole last team. A Campaign stage gives 3 stars
+        /// only to a team of 2 or fewer that loses none, so a battle for its stars takes the strongest 2 of the last team.
+        /// </summary>
+        public int? MaxChampions { get; init; }
 
         public override string ToString() => $"{Place}-{Number}";
     }

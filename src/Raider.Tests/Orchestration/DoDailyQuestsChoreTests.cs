@@ -30,10 +30,11 @@ public sealed class DoDailyQuestsChoreTests
     }
 
     [Fact]
-    public void DefaultRoutine_RunsDoDailyQuests_ThenClaimQuests_Last()
+    public void DefaultRoutine_RunsDoDailyQuests_ThenDoMissions_ThenClaimQuests_Last()
     {
-        // After every Chore that makes progress on a Daily quest; then the other quest rewards are claimed
-        Routine.Default().Chores.TakeLast(2).Select(c => c.Type).Should().Equal(ChoreType.DoDailyQuests, ChoreType.ClaimQuests);
+        // After every Chore that makes progress on a Daily quest; Do Missions next, then the other quest rewards
+        Routine.Default().Chores.TakeLast(3).Select(c => c.Type).Should()
+            .Equal(ChoreType.DoDailyQuests, ChoreType.DoMissions, ChoreType.ClaimQuests);
     }
 
     [Theory]

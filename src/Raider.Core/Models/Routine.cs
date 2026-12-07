@@ -2,8 +2,8 @@ namespace Raider.Core.Models;
 
 /// <summary>
 /// The Chores configured for one Account. They always run in Run order (<see cref="RunOrder"/>): the order is fixed
-/// by Raider, never by the order Chores were switched on or saved. Do Daily quests brings its own steps
-/// (<see cref="DailyQuestSteps"/>).
+/// by Raider, never by the order Chores were switched on or saved. Do Daily quests and Do Missions bring their own
+/// steps (<see cref="DailyQuestSteps"/>, <see cref="MissionSteps"/>).
 /// </summary>
 public sealed record Routine(
     IReadOnlyList<Chore> Chores
@@ -52,6 +52,8 @@ public sealed record Routine(
             new Chore("claim-clan-rewards", "Claim Clan rewards", ChoreType.ClaimClanRewards),
             // Runs its DailyQuestSteps first, then claims today's Daily quests
             new Chore("do-daily-quests", "Do Daily quests", ChoreType.DoDailyQuests),
+            // After Do Daily quests, whose steps spend energy on today's quests first; runs its MissionSteps first
+            new Chore("do-missions", "Do Missions", ChoreType.DoMissions),
             new Chore("claim-quests", "Claim quests", ChoreType.ClaimQuests),
         }),
     };
@@ -72,6 +74,24 @@ public sealed record Routine(
         new Chore("play-campaign", "Play Campaign", ChoreType.PlayCampaign),
     };
 
+    /// <summary>
+    /// The steps of Do Missions: they play the stage the next open Mission asks for, each doing nothing when no open
+    /// Mission needs it. Like <see cref="DailyQuestSteps"/>, they are not switched on one by one; they run, in this
+    /// order, right before Do Missions claims the Missions, whenever Do Missions is in the Routine.
+    /// </summary>
+    public static IReadOnlyList<Chore> MissionSteps { get; } = new[]
+    {
+        new Chore("play-mission-dungeons", "Play Mission Dungeon stages", ChoreType.PlayMissionDungeons),
+        new Chore("play-mission-campaign", "Play Mission Campaign stages", ChoreType.PlayMissionCampaign),
+    };
+
+    /// <summary>Each Chore that brings steps, with its steps.</summary>
+    private static readonly (ChoreType Parent, IReadOnlyList<Chore> Steps)[] StepsByParent =
+    {
+        (ChoreType.DoDailyQuests, DailyQuestSteps),
+        (ChoreType.DoMissions, MissionSteps),
+    };
+
     /// <summary>The Routine a newly added Account starts with: every Chore the Routine shows, in Run order.</summary>
     public static Routine Default() => new(Groups.SelectMany(g => g.Chores).ToList());
 
@@ -81,11 +101,14 @@ public sealed record Routine(
     /// </summary>
     public static int RunPosition(ChoreType type)
     {
-        // A step runs where Do Daily quests does (just before it), in step order
-        var step = DailyQuestSteps.Select(c => c.Type).ToList().IndexOf(type);
-        if (step >= 0)
+        // A step runs where the Chore it belongs to does (just before it), in step order
+        foreach (var (parent, steps) in StepsByParent)
         {
-            return RunPosition(ChoreType.DoDailyQuests) * 100 - DailyQuestSteps.Count + step;
+            var step = steps.Select(c => c.Type).ToList().IndexOf(type);
+            if (step >= 0)
+            {
+                return RunPosition(parent) - steps.Count + step;
+            }
         }
 
         var position = 0;
@@ -93,7 +116,7 @@ public sealed record Routine(
         {
             if (chore.Type == type)
             {
-                return position * 100;
+                return position * 1000;
             }
 
             position++;
@@ -103,23 +126,26 @@ public sealed record Routine(
     }
 
     /// <summary>
-    /// What a Run executes, in Run order whatever order the Routine was saved in: Do Daily quests comes with its
-    /// <see cref="DailyQuestSteps"/> right before it, and a step also saved as a Chore of its own (Routines saved
-    /// before the steps were folded in) does not run a second time. Without Do Daily quests, a saved step runs on its
-    /// own where Do Daily quests would.
+    /// What a Run executes, in Run order whatever order the Routine was saved in: Do Daily quests and Do Missions come
+    /// with their steps (<see cref="DailyQuestSteps"/>, <see cref="MissionSteps"/>) right before them, and a step also
+    /// saved as a Chore of its own (Routines saved before the steps were folded in) does not run a second time. Without
+    /// the Chore it belongs to, a saved step runs on its own where that Chore would.
     /// </summary>
     public IReadOnlyList<Chore> RunOrder()
     {
-        var withDailyQuests = Chores.Any(c => c.Type == ChoreType.DoDailyQuests);
-        var steps = DailyQuestSteps.Select(c => c.Type).ToHashSet();
+        // Steps of a Chore in the Routine come with it; one also saved on its own does not run a second time
+        var folded = StepsByParent
+            .Where(p => Chores.Any(c => c.Type == p.Parent))
+            .SelectMany(p => p.Steps.Select(s => s.Type))
+            .ToHashSet();
         var ordered = Chores
-            .Where(c => !withDailyQuests || !steps.Contains(c.Type))
+            .Where(c => !folded.Contains(c.Type))
             .Select((chore, saved) => (chore, saved))
             .OrderBy(c => RunPosition(c.chore.Type))
             .ThenBy(c => c.saved)
             .Select(c => c.chore);
         return ordered
-            .SelectMany(c => c.Type == ChoreType.DoDailyQuests ? DailyQuestSteps.Append(c) : new[] { c })
+            .SelectMany(c => StepsByParent.FirstOrDefault(p => p.Parent == c.Type).Steps is { } steps ? steps.Append(c) : new[] { c })
             .ToList();
     }
 }

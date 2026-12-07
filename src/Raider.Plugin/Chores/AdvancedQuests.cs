@@ -61,30 +61,39 @@ internal static class AdvancedQuests
                 continue;
             }
 
-            var stateId = Get(state, "StateId")?.ToString() ?? "?";
-            var completion = Items(Get(state, "Completions")).FirstOrDefault();
-            string? part = null;
-            object? goal = null;
-            foreach (var name in completion == null ? Array.Empty<string>() : Parts)
-            {
-                if (Get(completion!, name) is { } value)
-                {
-                    (part, goal) = (name, value);
-                    break;
-                }
-            }
-
-            result.Add(new AdvancedQuest(
-                questId,
-                stateId,
-                part ?? "?",
-                goal == null ? 0 : Convert.ToInt64(Get(goal, "CountCollected") ?? 0L),
-                goal == null ? 0 : Convert.ToInt64(Get(goal, "CountRequired") ?? 0L),
-                goal == null ? new Dictionary<string, string>() : SetConditions(goal),
-                goal));
+            result.Add(Read(questId, state));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Reads one quest's state and goal from its QuestState: what it counts (the <c>By...</c> part of its first
+    /// QuestCompletion), its set conditions and how far it is. Works for any quest category, Missions included.
+    /// </summary>
+    public static AdvancedQuest Read(int questId, object state)
+    {
+        var stateId = Get(state, "StateId")?.ToString() ?? "?";
+        var completion = Items(Get(state, "Completions")).FirstOrDefault();
+        string? part = null;
+        object? goal = null;
+        foreach (var name in completion == null ? Array.Empty<string>() : Parts)
+        {
+            if (Get(completion!, name) is { } value)
+            {
+                (part, goal) = (name, value);
+                break;
+            }
+        }
+
+        return new AdvancedQuest(
+            questId,
+            stateId,
+            part ?? "?",
+            goal == null ? 0 : Convert.ToInt64(Get(goal, "CountCollected") ?? 0L),
+            goal == null ? 0 : Convert.ToInt64(Get(goal, "CountRequired") ?? 0L),
+            goal == null ? new Dictionary<string, string>() : SetConditions(goal),
+            goal);
     }
 
     /// <summary>The open Advanced quests that count battles in one Dungeon region from a stage number up.</summary>

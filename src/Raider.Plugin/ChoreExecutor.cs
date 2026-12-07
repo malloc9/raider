@@ -43,6 +43,9 @@ internal sealed class ChoreExecutor
             { "PlayDoomTower", new PlayDoomTowerChoreHandler() },
             { "DoDailyQuests", new DoDailyQuestsChoreHandler() },
             { "ClaimLoginRewards", new ClaimLoginRewardsChoreHandler() },
+            { "DoMissions", new DoMissionsChoreHandler() },
+            { "PlayMissionCampaign", new PlayMissionCampaignChoreHandler() },
+            { "PlayMissionDungeons", new PlayMissionDungeonsChoreHandler() },
             { "ClaimArenaRewards", new ClaimArenaRewardsChoreHandler() },
             { "ClaimClanRewards", new ClaimClanRewardsChoreHandler() }
         };

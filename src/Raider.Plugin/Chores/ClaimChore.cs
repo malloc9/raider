@@ -12,18 +12,34 @@ internal static class ClaimChore
     public static Task<ChoreHandlerResult> ExecuteAsync(
         string choreName,
         Dictionary<string, object>? parameters,
-        IReadOnlyList<ClaimSource> sources) =>
-        ChoreRun.ExecuteAsync(choreName, parameters, userWrapper => Plan(choreName, userWrapper, sources));
+        IReadOnlyList<ClaimSource> sources,
+        Func<object, object?>? overview = null) =>
+        ChoreRun.ExecuteAsync(choreName, parameters, userWrapper => Plan(choreName, userWrapper, sources, overview));
 
-    private static ChorePlan Plan(string choreName, object userWrapper, IReadOnlyList<ClaimSource> sources)
+    /// <param name="overview">More for the result's details, read before anything is claimed; one that cannot be read
+    /// is reported as such and claims nothing less.</param>
+    private static ChorePlan Plan(string choreName, object userWrapper, IReadOnlyList<ClaimSource> sources, Func<object, object?>? overview)
     {
         var plan = ClaimPlanner.Plan(userWrapper, sources);
+        object? seen = null;
+        if (overview != null)
+        {
+            try
+            {
+                seen = overview(userWrapper);
+            }
+            catch (Exception ex)
+            {
+                seen = new { unreadable = ex.GetBaseException().Message };
+            }
+        }
+
         foreach (var source in plan.Unreadable)
         {
             RaiderPlugin.Log.LogWarning($"{choreName}: could not read {source.Source}: {source.Reason}");
         }
 
-        var details = new { sources = plan.Sources };
+        object details = overview == null ? new { sources = plan.Sources } : new { sources = plan.Sources, overview = seen };
         if (plan.Error != null)
         {
             return ChorePlan.Failed(plan.Error, details);
