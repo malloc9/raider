@@ -35,5 +35,8 @@ public enum ChoreType
     LevelUpGuardianRing,
     PlayFactionWars,
     PlayIronTwinsFortress,
-    PlayDoomTower
+    PlayDoomTower,
+    ClaimLoginRewards,
+    ClaimArenaRewards,
+    ClaimClanRewards
 }
