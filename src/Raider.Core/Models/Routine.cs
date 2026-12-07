@@ -18,6 +18,7 @@ public sealed record Routine(
         new ChoreGroup("Collect", new[]
         {
             new Chore("claim-playtime-rewards", "Claim playtime rewards", ChoreType.ClaimPlaytimeRewards),
+            new Chore("claim-login-rewards", "Claim login rewards", ChoreType.ClaimLoginRewards),
             new Chore("claim-free-shop-offers", "Claim free Shop offers", ChoreType.ClaimFreeShopOffers),
             new Chore("collect-gem-mine", "Collect Gem Mine", ChoreType.CollectGemMine),
             new Chore("level-up-guardian-ring", "Level up Guardian Ring champions", ChoreType.LevelUpGuardianRing),
@@ -46,6 +47,9 @@ public sealed record Routine(
         // Last: everything above has made its progress on today's quests by now
         new ChoreGroup("Rewards", new[]
         {
+            // After the battles and keys, whose progress these rewards count (Clan quests, competitions)
+            new Chore("claim-arena-rewards", "Claim Arena rewards", ChoreType.ClaimArenaRewards),
+            new Chore("claim-clan-rewards", "Claim Clan rewards", ChoreType.ClaimClanRewards),
             // Runs its DailyQuestSteps first, then claims today's Daily quests
             new Chore("do-daily-quests", "Do Daily quests", ChoreType.DoDailyQuests),
             new Chore("claim-quests", "Claim quests", ChoreType.ClaimQuests),

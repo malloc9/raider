@@ -37,6 +37,19 @@ _Avoid_: Day, reset period
 **Claim playtime rewards**:
 Collect the timed playtime gifts whose timers have already finished.
 
+**Claim login rewards**:
+Take the gifts Raid hands out for logging in, when they are ready: today's Monthly loyalty reward and the Advent calendar's open days (all of them at once, as the calendar's own "collect all" does). Costs nothing.
+
+**Claim Arena rewards**:
+Take the rewards the arenas keep waiting: the weekly Classic Arena league reward, and Live Arena's daily quest, regular quest, daily wins, milestone, season milestone and season top rewards. No battle is fought; Live Arena is real-time and left to the player. Costs nothing.
+
+**Claim Clan rewards**:
+Take what the Clan keeps waiting besides its bosses' chests (those are Collect Clan boss rewards): the Clan activity reward, the player's completed Clan quests, and the Hydra and Chimera competition milestone rewards. Nothing when the player is in no Clan. Costs nothing.
+
+**Claim Chore**:
+One of Claim login rewards, Claim Arena rewards or Claim Clan rewards. Each reads its reward sources one by one: a source the game shows nothing ready in is passed over, one Raider cannot read is reported and does not stop the others, and each reward is checked again right before it is taken, so a reward gone meanwhile is skipped. A claim the game rejects does not stop the others either; it is simply tried again by the next Run, since nothing is taken that the game does not show ready. The Chore fails only when it could read none of its sources, or when nothing was ready and some source could not be read.
+_Avoid_: Collect-all, auto-claim
+
 **Claim quests**:
 Collect every completed quest reward on the Daily, Weekly, Monthly and Advanced tabs, plus the Daily and Weekly progress chests.
 _Avoid_: Daily quests

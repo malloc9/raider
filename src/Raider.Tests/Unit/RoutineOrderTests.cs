@@ -34,7 +34,8 @@ public sealed class RoutineOrderTests
     [Fact]
     public void RewardsGroup_IsLast()
     {
-        Routine.Groups.Last().Chores.Select(c => c.Type).Should().Equal(ChoreType.DoDailyQuests, ChoreType.ClaimQuests);
+        Routine.Groups.Last().Chores.Select(c => c.Type).Should().Equal(
+            ChoreType.ClaimArenaRewards, ChoreType.ClaimClanRewards, ChoreType.DoDailyQuests, ChoreType.ClaimQuests);
     }
 
     [Fact]
