@@ -13,9 +13,13 @@ using FluentAssertions;
 public sealed class RoutineOrderTests
 {
     [Fact]
-    public void Groups_AndDailyQuestSteps_HoldEveryChoreType_Once()
+    public void Groups_AndSteps_HoldEveryChoreType_Once()
     {
-        var types = Routine.Groups.SelectMany(g => g.Chores).Concat(Routine.DailyQuestSteps).Select(c => c.Type).ToList();
+        var types = Routine.Groups.SelectMany(g => g.Chores)
+            .Concat(Routine.DailyQuestSteps)
+            .Concat(Routine.MissionSteps)
+            .Select(c => c.Type)
+            .ToList();
         types.Should().OnlyHaveUniqueItems();
         types.Should().BeEquivalentTo(Enum.GetValues<ChoreType>());
     }
@@ -28,14 +32,19 @@ public sealed class RoutineOrderTests
         var run = Routine.Default().RunOrder().ToList();
         var daily = run.FindIndex(c => c.Type == ChoreType.DoDailyQuests);
         run.Skip(daily - Routine.DailyQuestSteps.Count).Take(Routine.DailyQuestSteps.Count).Should().Equal(Routine.DailyQuestSteps);
-        run.Where(c => Routine.DailyQuestSteps.All(s => s.Type != c.Type)).Should().Equal(Routine.Default().Chores);
+        // Do Missions likewise
+        var missions = run.FindIndex(c => c.Type == ChoreType.DoMissions);
+        run.Skip(missions - Routine.MissionSteps.Count).Take(Routine.MissionSteps.Count).Should().Equal(Routine.MissionSteps);
+        run.Where(c => Routine.DailyQuestSteps.Concat(Routine.MissionSteps).All(s => s.Type != c.Type))
+            .Should().Equal(Routine.Default().Chores);
     }
 
     [Fact]
     public void RewardsGroup_IsLast()
     {
         Routine.Groups.Last().Chores.Select(c => c.Type).Should().Equal(
-            ChoreType.ClaimArenaRewards, ChoreType.ClaimClanRewards, ChoreType.DoDailyQuests, ChoreType.ClaimQuests);
+            ChoreType.ClaimArenaRewards, ChoreType.ClaimClanRewards, ChoreType.DoDailyQuests, ChoreType.DoMissions,
+            ChoreType.ClaimQuests);
     }
 
     [Fact]
