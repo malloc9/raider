@@ -32,11 +32,13 @@ public sealed class RunOrchestrator
     /// Executes a complete Run for the given account. Cancelling <paramref name="cancellationToken"/> stops the Run:
     /// the Chore running then is asked to stop and is not recorded, no further Chore starts, and the Run comes back
     /// <see cref="RunStatus.Stopped"/> with the results of the Chores that finished.
+    /// <paramref name="progress"/>, when given, hears of each Chore as it starts.
     /// </summary>
     public async Task<Run> ExecuteRunAsync(
         Account account,
         string logDirectory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<RunProgress>? progress = null)
     {
         var runId = Guid.NewGuid().ToString("N")[..12];
         var startedAt = DateTimeOffset.UtcNow;
@@ -69,12 +71,16 @@ public sealed class RunOrchestrator
         }
 
         // Always in Run order: the order is fixed by Raider, not by how the Routine was saved
-        foreach (var chore in account.Routine.RunOrder())
+        var runOrder = account.Routine.RunOrder().ToList();
+        var number = 0;
+        foreach (var chore in runOrder)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, null);
             }
+
+            progress?.Report(new RunProgress(chore, ++number, runOrder.Count));
 
             var choreStartedAt = DateTimeOffset.UtcNow;
             _logger.LogInformation("Executing chore {ChoreId} ({ChoreName})", chore.Id, chore.Name);

@@ -11,6 +11,10 @@ internal static class RunSummary
             ? run.Results.Select(Describe).Append($"■ {run.StatusMessage ?? "Stopped"} (stopped by you)")
             : run.Results.Select(Describe));
 
+    /// <summary>The Chore a Run is on, while it runs: "▶ Play Faction Wars (12 of 18)".</summary>
+    public static string Running(RunProgress progress) =>
+        $"▶ {progress.Chore.Name} ({progress.Number} of {progress.Count})";
+
     /// <summary>✓ done, – nothing to do (with the plugin's reason), or ✗ failed.</summary>
     public static string Describe(ChoreResult result)
     {

@@ -43,3 +43,9 @@ public enum RunStatus
     /// </summary>
     Stopped
 }
+
+/// <summary>
+/// Where a Run is: the Chore that has just started and its place in the Run's order (<paramref name="Number"/> of
+/// <paramref name="Count"/>, counting from 1).
+/// </summary>
+public sealed record RunProgress(Chore Chore, int Number, int Count);

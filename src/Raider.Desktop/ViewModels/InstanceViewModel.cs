@@ -157,7 +157,17 @@ public sealed partial class InstanceViewModel : ObservableObject
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Raider", "logs", "instances", ProcessId.ToString(), DateTime.Now.ToString("yyyyMMdd-HHmmss"));
 
-            var run = await _orchestratorForInstance(ProcessId).ExecuteRunAsync(account, logDirectory, _runCts.Token);
+            // Created here, on the UI thread, so each report lands there. A report can arrive after the Run has ended
+            // or while it is stopping; it is dropped then, so it never covers the summary or "Stopping..."
+            var runCts = _runCts;
+            var progress = new Progress<RunProgress>(p =>
+            {
+                if (State == InstanceState.Running && !runCts.IsCancellationRequested)
+                {
+                    LastRunMessage = RunSummary.Running(p);
+                }
+            });
+            var run = await _orchestratorForInstance(ProcessId).ExecuteRunAsync(account, logDirectory, runCts.Token, progress);
 
             LastRunCompletedAt = DateTimeOffset.UtcNow;
             LastRunStatus = run.Status;
