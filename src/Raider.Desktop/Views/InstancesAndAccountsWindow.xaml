@@ -57,8 +57,15 @@
                 <ColumnDefinition Width="2*" />
             </Grid.ColumnDefinitions>
 
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="120" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="150" />
+                </Grid.RowDefinitions>
+
             <!-- Instances List -->
-            <Border Grid.Column="0" BorderBrush="#CCCCCC" BorderThickness="1" CornerRadius="8" Padding="8" Background="#FAFAFA">
+            <Border Grid.Row="0" BorderBrush="#CCCCCC" BorderThickness="1" CornerRadius="8" Padding="8" Background="#FAFAFA">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -116,13 +123,29 @@
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn Header="Last Run" Width="300">
+                                <GridViewColumn Header="Last Run" Width="230">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding LastRunCompletedAt, Converter={StaticResource DateTimeOffsetToStringConverter}}" FontSize="12" Foreground="Gray" />
-                                                <!-- One line per Chore of the last Run -->
-                                                <TextBlock Text="{Binding LastRunMessage}" FontSize="11" Foreground="#444444" TextWrapping="Wrap" />
+                                                <!-- The last Run in one line; each Chore's line is in the Instance's results tab -->
+                                                <TextBlock Text="{Binding LastRunMessage}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding LastRunMessage}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                            <Setter Property="Foreground" Value="#444444" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasProblems}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#9A5B00" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding HasFailures}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#A4262C" />
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
@@ -150,6 +173,175 @@
                     </ListView>
                 </Grid>
             </Border>
+
+            <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          Background="Transparent" ResizeDirection="Rows" />
+
+            <!-- Last Run results: a tab per Instance (one Account each) -->
+            <Border Grid.Row="2" BorderBrush="#CCCCCC" BorderThickness="1" CornerRadius="8" Padding="8" Background="#FAFAFA">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Last Run results" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" />
+
+                    <TextBlock Grid.Row="1" Text="No Instances detected" Foreground="Gray" Margin="4">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Instances.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <TabControl Grid.Row="1" ItemsSource="{Binding Instances}" SelectedIndex="0" Background="White">
+                        <TabControl.Style>
+                            <Style TargetType="TabControl">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Instances.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TabControl.Style>
+
+                        <!-- Tab header: the Account, with a red count of failed Chores and an orange one of Chores with problems -->
+                        <TabControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:InstanceViewModel}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding AccountName}" VerticalAlignment="Center" />
+                                    <Border Background="#A4262C" CornerRadius="8" Padding="6,0" Margin="6,0,0,0" VerticalAlignment="Center"
+                                            ToolTip="Chores that failed"
+                                            Visibility="{Binding HasFailures, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Text="{Binding FailedCount, StringFormat='✗ {0}'}" Foreground="White" FontSize="11" FontWeight="Bold" />
+                                    </Border>
+                                    <Border Background="#D47500" CornerRadius="8" Padding="6,0" Margin="4,0,0,0" VerticalAlignment="Center"
+                                            ToolTip="Chores done with problems"
+                                            Visibility="{Binding HasProblems, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Text="{Binding ProblemCount, StringFormat='⚠ {0}'}" Foreground="White" FontSize="11" FontWeight="Bold" />
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </TabControl.ItemTemplate>
+
+                        <TabControl.ContentTemplate>
+                            <DataTemplate DataType="{x:Type vm:InstanceViewModel}">
+                                <Grid Margin="4">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="250" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- The Run in one line, and when it ended -->
+                                    <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding LastRunMessage}" FontWeight="SemiBold" FontSize="13" />
+                                        <TextBlock Text="{Binding LastRunCompletedAt, Converter={StaticResource DateTimeOffsetToStringConverter}}"
+                                                   Foreground="Gray" Margin="10,0,0,0" VerticalAlignment="Bottom" />
+                                    </StackPanel>
+
+                                    <!-- A line per Chore: failures first, in red -->
+                                    <ScrollViewer Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding ResultLines}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:RunResultLine}">
+                                                    <Border x:Name="Line" Padding="6,3" Margin="0,0,4,2" CornerRadius="4" BorderThickness="3,0,0,0"
+                                                            BorderBrush="Transparent" Background="Transparent">
+                                                        <TextBlock TextWrapping="Wrap" x:Name="LineText" Foreground="#333333">
+                                                            <Run x:Name="Symbol" Text="{Binding Symbol, Mode=OneWay}" Foreground="#107C10" FontWeight="Bold" />
+                                                            <Run Text="{Binding Chore, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " />
+                                                            <Run Text="{Binding Detail, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:RunResultKind.Failed}">
+                                                            <Setter TargetName="Line" Property="Background" Value="#FDE7E9" />
+                                                            <Setter TargetName="Line" Property="BorderBrush" Value="#A4262C" />
+                                                            <Setter TargetName="LineText" Property="Foreground" Value="#A4262C" />
+                                                            <Setter TargetName="LineText" Property="FontWeight" Value="SemiBold" />
+                                                            <Setter TargetName="Symbol" Property="Foreground" Value="#A4262C" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:RunResultKind.Problems}">
+                                                            <Setter TargetName="Line" Property="Background" Value="#FFF4CE" />
+                                                            <Setter TargetName="Line" Property="BorderBrush" Value="#D47500" />
+                                                            <Setter TargetName="LineText" Property="Foreground" Value="#7A4100" />
+                                                            <Setter TargetName="Symbol" Property="Foreground" Value="#D47500" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:RunResultKind.NothingToDo}">
+                                                            <Setter TargetName="LineText" Property="Foreground" Value="Gray" />
+                                                            <Setter TargetName="Symbol" Property="Foreground" Value="Gray" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:RunResultKind.Stopped}">
+                                                            <Setter TargetName="Line" Property="Background" Value="#EEEEEE" />
+                                                            <Setter TargetName="Symbol" Property="Foreground" Value="#444444" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+
+                                    <!-- Resources the Run spent and gained -->
+                                    <Border Grid.Row="1" Grid.Column="1" Background="#F4F8FC" CornerRadius="6" Padding="8" Margin="6,0,0,0">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <StackPanel>
+                                                <TextBlock Text="Resources" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                <TextBlock Text="{Binding ResourcesNote}" Foreground="Gray" TextWrapping="Wrap" FontSize="11">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ResourcesNote}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+
+                                                <TextBlock Text="Spent" Foreground="#A4262C" FontSize="11" FontWeight="SemiBold" Margin="0,4,0,2"
+                                                           Visibility="{Binding Spent.Count, Converter={StaticResource CountToVisibilityConverter}}" />
+                                                <ItemsControl ItemsSource="{Binding Spent}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type vm:ResourceChangeLine}">
+                                                            <DockPanel Margin="0,1">
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Amount}" Foreground="#A4262C" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <TextBlock Text="Gained" Foreground="#107C10" FontSize="11" FontWeight="SemiBold" Margin="0,8,0,2"
+                                                           Visibility="{Binding Gained.Count, Converter={StaticResource CountToVisibilityConverter}}" />
+                                                <ItemsControl ItemsSource="{Binding Gained}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type vm:ResourceChangeLine}">
+                                                            <DockPanel Margin="0,1">
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Amount}" Foreground="#107C10" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </TabControl.ContentTemplate>
+                    </TabControl>
+                </Grid>
+            </Border>
+            </Grid>
 
             <!-- Splitter -->
             <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" 

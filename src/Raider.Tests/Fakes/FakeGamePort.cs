@@ -41,6 +41,18 @@ public sealed class FakeGamePort : IGamePort
     /// </summary>
     public void SetGameStateJson(string json) => _gameStateJson = json;
 
+    private readonly Queue<string> _gameStateSequence = new();
+
+    /// <summary>
+    /// Game states to return one per call, in order, before falling back to <see cref="SetGameStateJson"/>'s: the
+    /// Account's resources at a Run's start, then at its end.
+    /// </summary>
+    public void SetGameStateSequence(params string[] json)
+    {
+        foreach (var state in json)
+            _gameStateSequence.Enqueue(state);
+    }
+
     /// <summary>
     /// Sets the plugin log excerpt to return.
     /// </summary>
@@ -79,7 +91,7 @@ public sealed class FakeGamePort : IGamePort
     }
 
     public Task<string> GetGameStateJsonAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult(_gameStateJson);
+        => Task.FromResult(_gameStateSequence.TryDequeue(out var state) ? state : _gameStateJson);
 
     public Task<string> GetPluginLogExcerptAsync(int maxLines, CancellationToken cancellationToken = default)
         => Task.FromResult(_pluginLogExcerpt);

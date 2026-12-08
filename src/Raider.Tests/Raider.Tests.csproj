@@ -16,6 +16,7 @@
     <!-- The plugin needs the game to run, but the Claim Chores' planning is plain C#: compiled in here to be tested -->
     <Compile Include="..\Raider.Plugin\Chores\ClaimPlanner.cs" Link="Plugin\ClaimPlanner.cs" />
     <Compile Include="..\Raider.Plugin\Chores\MissionGoals.cs" Link="Plugin\MissionGoals.cs" />
+    <Compile Include="..\Raider.Desktop\ViewModels\RunSummary.cs" Link="Desktop\RunSummary.cs" />
   </ItemGroup>
 
   <ItemGroup>

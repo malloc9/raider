@@ -114,9 +114,43 @@ internal sealed class ChoreExecutor
         {
             isInGame = GameAccess.IsInGame(),
             gameBuild = GameAccess.GetGameBuild(),
-            timestamp = DateTimeOffset.UtcNow.ToString("O")
+            timestamp = DateTimeOffset.UtcNow.ToString("O"),
+            resources = await MainThread.RunAsync(Resources)
         };
         await WriteResponseAsync(response, 200, state);
+    }
+
+    /// <summary>
+    /// How much of each resource the player has, by its SharedModel.Meta.Account.ResourceTypeId name (main thread):
+    /// <c>UserWrapper.Account.AccountData.Resources.RawValues</c>. Null while nobody is logged in or it can't be read,
+    /// so the Run can still go on without it.
+    /// </summary>
+    private static Dictionary<string, double>? Resources()
+    {
+        try
+        {
+            if (GameAccess.GetUserWrapper() is not { } user)
+            {
+                return null;
+            }
+
+            var account = Il2CppReflection.GetRequired(Il2CppReflection.GetRequired(user, "Account"), "AccountData");
+            var amounts = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var entry in Il2CppReflection.Items(Il2CppReflection.Get(Il2CppReflection.GetRequired(account, "Resources"), "RawValues")))
+            {
+                if (Il2CppReflection.Get(entry, "Key")?.ToString() is { Length: > 0 } name)
+                {
+                    amounts[name] = amounts.GetValueOrDefault(name) + Convert.ToDouble(Il2CppReflection.Get(entry, "Value"));
+                }
+            }
+
+            return amounts;
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogWarning($"Could not read the resources: {ex.GetBaseException().Message}");
+            return null;
+        }
     }
 
     private async Task HandleGetPluginVersionAsync(HttpListenerResponse response)

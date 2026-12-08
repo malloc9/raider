@@ -2,6 +2,8 @@ namespace Raider.Core.Models;
 
 /// <summary>
 /// One execution of an Account's Routine, from attaching to that Account's Instance to its summary of each Chore's outcome.
+/// <paramref name="ResourceChanges"/> is how much of each resource the Run spent (negative) and gained (positive), or
+/// null when the plugin could not report the resources at the start or the end (see <see cref="Models.ResourceChanges"/>).
 /// </summary>
 public sealed record Run(
     string Id,
@@ -13,7 +15,8 @@ public sealed record Run(
     DateTimeOffset CompletedAt,
     string LogDirectory,
     RunStatus Status = RunStatus.Completed,
-    string? StatusMessage = null
+    string? StatusMessage = null,
+    IReadOnlyDictionary<string, double>? ResourceChanges = null
 )
 {
     public bool HasFailures => Results.Any(r => r.IsFailure);

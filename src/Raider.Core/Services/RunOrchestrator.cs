@@ -56,8 +56,11 @@ public sealed class RunOrchestrator
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return Stopped(runId, account, GameBuild.Unknown, results, startedAt, logDirectory, null);
+            return await StoppedAsync(runId, account, GameBuild.Unknown, results, startedAt, logDirectory, null, null);
         }
+
+        // What the Account has before the first Chore, to tell what the Run spent and gained
+        var resourcesBefore = await ReadResourcesAsync(cancellationToken);
 
         // An Unknown target means no build is pinned, so nothing can be a mismatch
         var isBuildMismatch = _targetedGameBuild != GameBuild.Unknown && !_targetedGameBuild.Matches(actualGameBuild);
@@ -77,7 +80,7 @@ public sealed class RunOrchestrator
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, null);
+                return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, null, resourcesBefore);
             }
 
             progress?.Report(new RunProgress(chore, ++number, runOrder.Count));
@@ -94,7 +97,7 @@ public sealed class RunOrchestrator
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Stopped while this Chore ran: it is not recorded, as it neither finished nor failed
-                return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, chore.Name);
+                return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, chore.Name, resourcesBefore);
             }
             catch (Exception ex)
             {
@@ -163,10 +166,11 @@ public sealed class RunOrchestrator
             results.Add(choreResult);
             if (stoppedDuring != null)
             {
-                return Stopped(runId, account, actualGameBuild, results, startedAt, logDirectory, stoppedDuring);
+                return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, stoppedDuring, resourcesBefore);
             }
         }
 
+        var resourceChanges = ResourceChanges.Between(resourcesBefore, await ReadResourcesAsync(cancellationToken));
         var completedAt = DateTimeOffset.UtcNow;
         var run = new Run(
             runId,
@@ -176,7 +180,8 @@ public sealed class RunOrchestrator
             results,
             startedAt,
             completedAt,
-            logDirectory);
+            logDirectory,
+            ResourceChanges: resourceChanges);
 
         _logger.LogInformation(
             "Run {RunId} completed: {SuccessCount} succeeded, {FailureCount} failed, {BrokenCount} broken by game update",
@@ -205,10 +210,18 @@ public sealed class RunOrchestrator
     /// A Run stopped on request, with the results so far. No failure notification is shown: stopping is not an error,
     /// and the person who stopped it is looking at Raider.
     /// </summary>
-    private Run Stopped(
+    private async Task<Run> StoppedAsync(
         string runId, Account account, GameBuild actualGameBuild, List<ChoreResult> results, DateTimeOffset startedAt,
-        string logDirectory, string? choreName)
+        string logDirectory, string? choreName, IReadOnlyDictionary<string, double>? resourcesBefore)
     {
+        // The Run's token is cancelled by now; what was spent until the stop is still worth knowing
+        IReadOnlyDictionary<string, double>? resourceChanges = null;
+        if (resourcesBefore != null)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            resourceChanges = ResourceChanges.Between(resourcesBefore, await ReadResourcesAsync(timeout.Token));
+        }
+
         var message = choreName != null ? $"Stopped during {choreName}" : "Stopped before the next Chore";
         _logger.LogInformation("Run {RunId} stopped: {Message}; {Count} Chore(s) finished", runId, message, results.Count);
         return new Run(
@@ -221,7 +234,25 @@ public sealed class RunOrchestrator
             DateTimeOffset.UtcNow,
             logDirectory,
             RunStatus.Stopped,
-            message);
+            message,
+            resourceChanges);
+    }
+
+    /// <summary>
+    /// The Account's resources as the plugin reports them now, or null when they can't be read: a Run never fails for
+    /// want of them.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, double>?> ReadResourcesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ResourceChanges.Read(await _gamePort.GetGameStateJsonAsync(cancellationToken));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Could not read the resources: {Error}", ex.Message);
+            return null;
+        }
     }
 
     /// <summary>
