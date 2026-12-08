@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Raider.Core.Models;
 using Raider.Core.Services;
+using System.Collections.ObjectModel;
 using System.IO;
 using System;
 
@@ -69,8 +70,46 @@ public sealed partial class InstanceViewModel : ObservableObject
     [ObservableProperty]
     private RunStatus? _lastRunStatus;
 
+    /// <summary>One line: the Chore running, or the last Run in a few words ("12 done · 1 failed"); the lines are in <see cref="ResultLines"/>.</summary>
     [ObservableProperty]
     private string? _lastRunMessage;
+
+    /// <summary>The last Run's result per Chore, failures first; shown in this Instance's tab.</summary>
+    public ObservableCollection<RunResultLine> ResultLines { get; } = new();
+
+    /// <summary>The resources the last Run used up.</summary>
+    public ObservableCollection<ResourceChangeLine> Spent { get; } = new();
+
+    /// <summary>The resources the last Run brought in.</summary>
+    public ObservableCollection<ResourceChangeLine> Gained { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFailures))]
+    private int _failedCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProblems))]
+    private int _problemCount;
+
+    /// <summary>Whether the plugin reported the resources at the last Run's start and end.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResourcesNote))]
+    private bool _resourcesKnown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResourcesNote))]
+    private bool _hasRunResult;
+
+    public bool HasFailures => FailedCount > 0;
+
+    public bool HasProblems => ProblemCount > 0;
+
+    /// <summary>Why no resources are listed, or null when there is nothing to explain.</summary>
+    public string? ResourcesNote =>
+        !HasRunResult ? null
+        : !ResourcesKnown ? "The plugin did not report the resources (update the plugin to see them)"
+        : Spent.Count == 0 && Gained.Count == 0 ? "No resources changed"
+        : null;
 
     public string StateDisplay => State switch
     {
@@ -133,6 +172,7 @@ public sealed partial class InstanceViewModel : ObservableObject
         State = InstanceState.Running;
         LastRunStartedAt = DateTimeOffset.UtcNow;
         LastRunMessage = "Running...";
+        ShowResults(null);
         _onRunStateChanged();
 
         try
@@ -174,7 +214,8 @@ public sealed partial class InstanceViewModel : ObservableObject
             State = run.Status == RunStatus.Stopped
                 ? InstanceState.Idle
                 : run.HasFailures ? InstanceState.Failed : InstanceState.DoneToday;
-            LastRunMessage = RunSummary.Describe(run);
+            LastRunMessage = RunSummary.Headline(run);
+            ShowResults(run);
         }
         catch (OperationCanceledException)
         {
@@ -190,6 +231,26 @@ public sealed partial class InstanceViewModel : ObservableObject
         {
             _onRunStateChanged();
         }
+    }
+
+    /// <summary>Fills this Instance's tab from <paramref name="run"/>; empties it when null (a Run is starting).</summary>
+    private void ShowResults(Run? run)
+    {
+        ResultLines.Clear();
+        Spent.Clear();
+        Gained.Clear();
+        if (run != null)
+        {
+            foreach (var line in RunSummary.Lines(run)) ResultLines.Add(line);
+            foreach (var line in RunSummary.Spent(run)) Spent.Add(line);
+            foreach (var line in RunSummary.Gained(run)) Gained.Add(line);
+        }
+
+        FailedCount = ResultLines.Count(l => l.Kind == RunResultKind.Failed);
+        ProblemCount = ResultLines.Count(l => l.Kind == RunResultKind.Problems);
+        ResourcesKnown = run?.ResourceChanges != null;
+        HasRunResult = run != null;
+        OnPropertyChanged(nameof(ResourcesNote));
     }
 
     /// <summary>

@@ -14,6 +14,7 @@
             <local:InverseBooleanConverter x:Key="InverseBooleanConverter" />
             <local:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
             <local:DateTimeOffsetToStringConverter x:Key="DateTimeOffsetToStringConverter" />
+            <local:CountToVisibilityConverter x:Key="CountToVisibilityConverter" />
             
             <!-- Global styles -->
             <Style TargetType="TextBlock">

@@ -273,4 +273,32 @@ public sealed class RunOrchestratorTests
         gemMineResult.Outcome.Should().Be(ChoreOutcome.Success);
         gemMineResult.GemsCollected.Should().Be(0);
     }
+
+    [Fact]
+    public async Task Run_RecordsTheResourcesSpentAndGained()
+    {
+        _gamePort.SetGameBuild(TestDataBuilder.CreateGameBuild("1.0.0"));
+        _gamePort.SetChoreResult(_chore1, new ChoreExecutionResult(true));
+        _gamePort.SetChoreResult(_chore2, new ChoreExecutionResult(true));
+        _gamePort.SetGameStateSequence(
+            """{"resources":{"Energy":300,"Gem":10,"Silver":100}}""",
+            """{"resources":{"Energy":60,"Gem":15,"Silver":100}}""");
+
+        var run = await _orchestrator.ExecuteRunAsync(_account, _logDirectory);
+
+        run.ResourceChanges.Should().BeEquivalentTo(new Dictionary<string, double> { ["Energy"] = -240, ["Gem"] = 5 });
+    }
+
+    [Fact]
+    public async Task Run_WithoutResourcesFromThePlugin_HasNoResourceChanges()
+    {
+        _gamePort.SetGameBuild(TestDataBuilder.CreateGameBuild("1.0.0"));
+        _gamePort.SetChoreResult(_chore1, new ChoreExecutionResult(true));
+        _gamePort.SetChoreResult(_chore2, new ChoreExecutionResult(true));
+
+        var run = await _orchestrator.ExecuteRunAsync(_account, _logDirectory);
+
+        run.ResourceChanges.Should().BeNull();
+        run.HasFailures.Should().BeFalse();
+    }
 }
