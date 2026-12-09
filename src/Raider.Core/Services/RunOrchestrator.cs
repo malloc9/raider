@@ -13,19 +13,23 @@ public sealed class RunOrchestrator
     private readonly INotificationService _notificationService;
     private readonly GameBuild _targetedGameBuild;
     private readonly ILogger<RunOrchestrator> _logger;
+    private readonly IErrorLog? _errorLog;
 
+    /// <param name="errorLog">Where each Run's errors are collected; none when null.</param>
     public RunOrchestrator(
         IGamePort gamePort,
         ISnapshotService snapshotService,
         INotificationService notificationService,
         GameBuild targetedGameBuild,
-        ILogger<RunOrchestrator> logger)
+        ILogger<RunOrchestrator> logger,
+        IErrorLog? errorLog = null)
     {
         _gamePort = gamePort;
         _snapshotService = snapshotService;
         _notificationService = notificationService;
         _targetedGameBuild = targetedGameBuild;
         _logger = logger;
+        _errorLog = errorLog;
     }
 
     /// <summary>
@@ -33,6 +37,8 @@ public sealed class RunOrchestrator
     /// the Chore running then is asked to stop and is not recorded, no further Chore starts, and the Run comes back
     /// <see cref="RunStatus.Stopped"/> with the results of the Chores that finished.
     /// <paramref name="progress"/>, when given, hears of each Chore as it starts.
+    /// Every error the Run meets (failed Chores, problems inside Chores that succeeded, or an unexpected error that
+    /// breaks the Run off) is collected in the error log.
     /// </summary>
     public async Task<Run> ExecuteRunAsync(
         Account account,
@@ -41,6 +47,45 @@ public sealed class RunOrchestrator
         IProgress<RunProgress>? progress = null)
     {
         var runId = Guid.NewGuid().ToString("N")[..12];
+        Run run;
+        try
+        {
+            run = await RunAsync(runId, account, logDirectory, cancellationToken, progress);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await CollectAsync(new[] { CollectedError.RunError(runId, account, ex) });
+            throw;
+        }
+
+        await CollectAsync(CollectedError.Of(run));
+        return run;
+    }
+
+    private async Task CollectAsync(IReadOnlyList<CollectedError> errors)
+    {
+        if (_errorLog == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _errorLog.CollectAsync(errors);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Could not collect the Run's errors: {Error}", ex.Message);
+        }
+    }
+
+    private async Task<Run> RunAsync(
+        string runId,
+        Account account,
+        string logDirectory,
+        CancellationToken cancellationToken,
+        IProgress<RunProgress>? progress)
+    {
         var startedAt = DateTimeOffset.UtcNow;
         
         _logger.LogInformation("Starting run {RunId} for account {AccountId}", runId, account.Id);

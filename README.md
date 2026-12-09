@@ -56,6 +56,17 @@ Response:
 }
 ```
 
+## Error Log
+
+Every error a Run meets is appended to `%LOCALAPPDATA%\Raider\errors.jsonl`, one JSON object per line:
+failed Chores (`failed`, `brokenByGameUpdate`, with `snapshotPath` to the failure snapshot), problems inside Chores that
+still succeeded (`problem`), and Runs that broke off with an unexpected error (`runError`). Each line has a `key`
+(Chore, kind and message with numbers blanked out) to group repeats, e.g.:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\Raider\errors.jsonl" | ConvertFrom-Json | Group-Object key | Sort-Object Count -Descending | Select-Object Count, Name
+```
+
 ## Interop Assemblies
 
 The plugin requires game assemblies (`Assembly-CSharp.dll`, `UnityEngine.CoreModule.dll`, etc.) from a local Raid installation. These are **never committed** - see `src/Raider.Plugin/Interop/README.md`.

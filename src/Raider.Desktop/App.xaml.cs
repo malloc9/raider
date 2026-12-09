@@ -35,6 +35,7 @@ public partial class App : Application
                 services.AddSingleton<INotificationService, WindowsNotificationService>();
                 services.AddSingleton<IAccountStore>(_ => new JsonAccountStore());
                 services.AddSingleton<ISnapshotService, SnapshotService>();
+                services.AddSingleton<IErrorLog>(sp => new JsonLinesErrorLog(logger: sp.GetRequiredService<ILogger<JsonLinesErrorLog>>()));
                 services.AddSingleton<IInstanceDetectionService, InstanceDetectionService>();
                 // No target game build pinned yet (Unknown): failures count as plain failures, not "broken by game update"
                 services.AddSingleton(sp => new RunOrchestrator(
@@ -42,7 +43,8 @@ public partial class App : Application
                     sp.GetRequiredService<ISnapshotService>(),
                     sp.GetRequiredService<INotificationService>(),
                     GameBuild.Unknown,
-                    sp.GetRequiredService<ILogger<RunOrchestrator>>()));
+                    sp.GetRequiredService<ILogger<RunOrchestrator>>(),
+                    sp.GetRequiredService<IErrorLog>()));
                 
                 // A Run talks only to the Instance it was started on
                 services.AddSingleton<Func<int, RunOrchestrator>>(sp => pid => new RunOrchestrator(
@@ -50,7 +52,8 @@ public partial class App : Application
                     sp.GetRequiredService<ISnapshotService>(),
                     sp.GetRequiredService<INotificationService>(),
                     GameBuild.Unknown,
-                    sp.GetRequiredService<ILogger<RunOrchestrator>>()));
+                    sp.GetRequiredService<ILogger<RunOrchestrator>>(),
+                    sp.GetRequiredService<IErrorLog>()));
 
                 // ViewModels
                 services.AddSingleton<InstancesAndAccountsViewModel>();

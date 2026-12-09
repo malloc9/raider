@@ -28,6 +28,10 @@ _Avoid_: Session, pass, cycle
 End a Run before every Chore is attempted. The Chore running is asked to stop at its next step: a battle already started still plays out in Raid, and a short Chore finishes. No further Chore starts. The Chores that finished keep their results, and the Run is shown as stopped, not failed.
 _Avoid_: Cancel, abort, kill
 
+**Error log**:
+Every error any Run meets, collected in one file across Runs, Accounts and Instances, so they can be looked at and fixed together later: each failed Chore (with its failure snapshot), each problem inside a Chore that still succeeded, and each Run that broke off with an unexpected error. Errors that are the same apart from their numbers share a key, so repeats group together. Collecting never stops a Run.
+_Avoid_: Crash log, error report
+
 **Game day**:
 The period between two of Raid's daily resets; each Account gets at most one scheduled Run per Game day.
 _Avoid_: Day, reset period
