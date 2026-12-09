@@ -21,6 +21,10 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
     private readonly Func<int, RunOrchestrator> _orchestratorForInstance;
     private readonly IGameDetectionService _gameDetectionService;
     private readonly PluginConnection _pluginConnection;
+    private readonly PluginRepair _pluginRepair;
+
+    // When the plugin was last put in the game folder; Raid processes started before then still run the old one
+    private DateTime? _pluginChangedAt;
     private readonly ILogger<InstancesAndAccountsViewModel> _logger;
     private CancellationTokenSource? _refreshCts;
     private readonly object _instancesLock = new();
@@ -31,8 +35,10 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
         Func<int, RunOrchestrator> orchestratorForInstance,
         IGameDetectionService gameDetectionService,
         PluginConnection pluginConnection,
+        PluginRepair pluginRepair,
         ILogger<InstancesAndAccountsViewModel> logger)
     {
+        _pluginRepair = pluginRepair;
         _gameDetectionService = gameDetectionService;
         _pluginConnection = pluginConnection;
         _instanceDetectionService = instanceDetectionService;
@@ -68,10 +74,60 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
     /// </summary>
     public async Task InitializeAsync()
     {
+        await RepairPluginAsync(retryNow: true);
         await LoadPluginTokenAsync();
         await LoadAccountsAsync();
         await RefreshInstancesAsync();
         StartPeriodicRefresh();
+    }
+
+    /// <summary>
+    /// Puts BepInEx and the plugin back when a Raid update has deleted them, and uses the new token. Running Instances
+    /// only load the plugin once restarted, so the player is told to restart them.
+    /// </summary>
+    private async Task RepairPluginAsync(bool retryNow)
+    {
+        var progress = new Progress<string>(AddLog);
+        var result = await _pluginRepair.EnsureInstalledAsync(progress, retryNow);
+        switch (result.Outcome)
+        {
+            case PluginRepairOutcome.Reinstalled:
+                _pluginConnection.Token = result.Token;
+                _pluginChangedAt = DateTime.Now;
+                StatusMessage = "Plugin reinstalled (a Raid update had removed it): restart every running Raid";
+                AddLog("The plugin was missing from the game folder (a Raid update removes it) and is reinstalled. "
+                    + "Restart every running Raid to load it; the first start after this takes a few minutes.");
+                break;
+            case PluginRepairOutcome.PluginUpdated:
+                _pluginChangedAt = DateTime.Now;
+                StatusMessage = "Plugin updated to this Raider's build: restart every running Raid";
+                AddLog("The plugin in the game folder differed from this Raider's build and is replaced. "
+                    + "Restart every running Raid to load it.");
+                break;
+            case PluginRepairOutcome.Failed:
+                StatusMessage = $"Plugin missing from the game folder; reinstalling failed: {result.Message}";
+                AddLog($"Could not reinstall the plugin: {result.Message}");
+                break;
+        }
+    }
+
+    /// <summary>Whether Raid process <paramref name="processId"/> started before <paramref name="time"/>.</summary>
+    private static bool StartedBefore(int processId, DateTime? time)
+    {
+        if (time == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(processId);
+            return process.StartTime < time;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -131,6 +187,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
             return;
 
         IsRefreshing = true;
+        await RepairPluginAsync(retryNow: false);
         StatusMessage = "Detecting instances...";
         AddLog("Detecting game instances...");
 
@@ -188,7 +245,10 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
             }
             RunAllInstancesCommand.NotifyCanExecuteChanged();
 
-            StatusMessage = $"Found {Instances.Count} instance(s)";
+            var stale = Instances.Count(i => StartedBefore(i.ProcessId, _pluginChangedAt));
+            StatusMessage = stale > 0
+                ? $"Found {Instances.Count} instance(s); {stale} still on the old plugin: restart them to load the new one"
+                : $"Found {Instances.Count} instance(s)";
             AddLog($"Detected {Instances.Count} game instance(s)");
         }
         catch (Exception ex)

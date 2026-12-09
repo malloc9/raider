@@ -148,6 +148,38 @@ public sealed class PluginInstallerService : IPluginInstallerService
         return newToken;
     }
 
+    public bool IsPluginCurrent(GameInstallation gameInstallation)
+    {
+        var installed = Path.Combine(gameInstallation.GamePath, "BepInEx", "plugins", PluginDllName);
+        if (!File.Exists(_pluginDllPath) || !File.Exists(installed))
+        {
+            return false;
+        }
+
+        return HashOf(installed).SequenceEqual(HashOf(_pluginDllPath));
+    }
+
+    public void UpdatePlugin(GameInstallation gameInstallation)
+    {
+        if (!File.Exists(_pluginDllPath))
+        {
+            throw new FileNotFoundException($"Raider plugin not found at {_pluginDllPath}; rebuild or reinstall Raider");
+        }
+
+        var pluginsPath = Path.Combine(gameInstallation.GamePath, "BepInEx", "plugins");
+        Directory.CreateDirectory(pluginsPath);
+        DeleteOldPluginBuilds(pluginsPath);
+        ReplacePluginDll(_pluginDllPath, pluginsPath);
+        _logger.LogInformation("Plugin updated in {Path}", pluginsPath);
+    }
+
+    private static byte[] HashOf(string path)
+    {
+        // Shared read: the game has its loaded plugin open
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return SHA256.HashData(stream);
+    }
+
     /// <summary>
     /// Files that must exist for BepInEx to load the plugin when the game starts.
     /// </summary>
