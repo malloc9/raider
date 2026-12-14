@@ -54,9 +54,18 @@ internal sealed class ClaimArenaRewardsChoreHandler : IChoreHandler
         return SourceFinding.Ready(new[]
         {
             new Claim(LeagueCommand, new[] { league }, new { league = league.ToString() },
-                Recheck(LeagueRewardReady, "the weekly league reward is no longer waiting"))
+                Recheck(LeagueRewardReady, "the weekly league reward is no longer waiting"),
+                LeagueRejection)
         });
     }
+
+    /// <summary>
+    /// Seen live on 12.0 (Dec 2026), every day on every Account: IsWeeklyRewardAvailable() says yes, and the server
+    /// refuses ClaimLastLeagueRewardCmd for LastWeeklyRewardLeagueId ("The game is currently experiencing some
+    /// issues"). Until it is known why, a refusal is reported but does not fail the Chore.
+    /// </summary>
+    private const string LeagueRejection =
+        "the game shows this league reward as waiting but its server refuses it (known since 12.0; claim it in Raid to check)";
 
     private static bool LeagueRewardReady(object user) => Ask(GetRequired(user, "Arena"), "IsWeeklyRewardAvailable");
 

@@ -32,6 +32,9 @@ public sealed class RunOrchestrator
         _errorLog = errorLog;
     }
 
+    /// <summary>How long the Run waits for its Instance to be ready before each Chore; see <see cref="ReadinessPolicy"/>.</summary>
+    public ReadinessPolicy Readiness { get; set; } = ReadinessPolicy.Default;
+
     /// <summary>
     /// Executes a complete Run for the given account. Cancelling <paramref name="cancellationToken"/> stops the Run:
     /// the Chore running then is asked to stop and is not recorded, no further Chore starts, and the Run comes back
@@ -128,6 +131,24 @@ public sealed class RunOrchestrator
                 return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, null, resourcesBefore);
             }
 
+            // An Instance that closed, froze or cannot act fails every Chore left the same way: the Run breaks off
+            // once, with the reason, instead of failing each of them
+            string? notReady;
+            try
+            {
+                notReady = await WaitUntilReadyAsync(chore, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, null, resourcesBefore);
+            }
+
+            if (notReady != null)
+            {
+                return await AbortedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory,
+                    $"{notReady}; {runOrder.Count - results.Count} Chore(s) not run, from {chore.Name} on", resourcesBefore);
+            }
+
             progress?.Report(new RunProgress(chore, ++number, runOrder.Count));
 
             var choreStartedAt = DateTimeOffset.UtcNow;
@@ -176,10 +197,16 @@ public sealed class RunOrchestrator
                     choreCompletedAt,
                     0);
 
-                // Save failure snapshot; a snapshot that cannot be taken is logged, and the Run goes on
+                // Save failure snapshot; a snapshot that cannot be taken is logged, and the Run goes on. An Instance that
+                // no longer answers has nothing to show, and the next Chore's readiness check breaks the Run off
                 string? snapshotPath = null;
                 try
                 {
+                    if (await _gamePort.GetInstanceStatusAsync(cancellationToken) == null)
+                    {
+                        throw new InvalidOperationException("the Instance is not answering");
+                    }
+
                     var gameStateJson = await _gamePort.GetGameStateJsonAsync(cancellationToken);
                     var pluginLogExcerpt = await _gamePort.GetPluginLogExcerptAsync(50, cancellationToken);
                     snapshotPath = await _snapshotService.SaveFailureSnapshotAsync(
@@ -246,6 +273,134 @@ public sealed class RunOrchestrator
             {
                 _logger.LogWarning("Could not show the Run notification: {Error}", ex.Message);
             }
+        }
+
+        return run;
+    }
+
+    /// <summary>
+    /// Waits until the Instance can take <paramref name="chore"/>: its plugin answers and can act, its game runs frames,
+    /// a player is logged in, and no battle holds it. Returns why the Run cannot go on, or null to go ahead.
+    /// A battle that does not end within <see cref="ReadinessPolicy.BattleWait"/> is left to the Chore, which says
+    /// what to do about it.
+    /// </summary>
+    private async Task<string?> WaitUntilReadyAsync(Chore chore, CancellationToken cancellationToken)
+    {
+        var policy = Readiness;
+        var started = DateTimeOffset.UtcNow;
+        var unanswered = 0;
+        string? waitingFor = null;
+
+        while (true)
+        {
+            var status = await _gamePort.GetInstanceStatusAsync(cancellationToken);
+            var waited = DateTimeOffset.UtcNow - started;
+            string? reason;
+            TimeSpan limit;
+
+            if (status == null)
+            {
+                if (++unanswered >= policy.UnansweredChecks)
+                {
+                    return "Raid stopped answering (the game closed or crashed)";
+                }
+
+                reason = "Raid to answer";
+                limit = TimeSpan.MaxValue;
+            }
+            else if (status.CannotActReason != null)
+            {
+                return $"The plugin cannot act in the game: {status.CannotActReason}";
+            }
+            else if (status.SinceLastFrame is { } sinceFrame && sinceFrame > policy.FrozenAfter)
+            {
+                reason = "the game to run again (it is frozen or loading)";
+                limit = policy.FrozenWait;
+                if (waited >= limit)
+                {
+                    return $"Raid's game froze (no frame for {sinceFrame.TotalSeconds:0} s)";
+                }
+            }
+            else if (!status.IsInGame)
+            {
+                reason = "a player to log in";
+                limit = policy.LoginWait;
+                if (waited >= limit)
+                {
+                    return "No player is logged in to the game";
+                }
+            }
+            else if (status.InBattle == true)
+            {
+                reason = "the battle to end";
+                limit = policy.BattleWait;
+                if (waited >= limit)
+                {
+                    _logger.LogWarning("A battle still holds the game after {Waited}; {ChoreId} starts anyway", waited, chore.Id);
+                    return null;
+                }
+            }
+            else
+            {
+                if (waitingFor != null)
+                {
+                    _logger.LogInformation("Instance ready for {ChoreId} after waiting {Waited}", chore.Id, waited);
+                }
+
+                return null;
+            }
+
+            if (status != null)
+            {
+                unanswered = 0;
+            }
+
+            if (reason != waitingFor)
+            {
+                _logger.LogInformation("Before {ChoreId}: waiting for {Reason}", chore.Id, reason);
+                waitingFor = reason;
+            }
+
+            await Task.Delay(policy.PollInterval, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// A Run broken off because its Instance could not go on (see <see cref="RunStatus.Aborted"/>). The failure
+    /// notification is shown, as the Account's Routine did not get done.
+    /// </summary>
+    private async Task<Run> AbortedAsync(
+        string runId, Account account, GameBuild actualGameBuild, List<ChoreResult> results, DateTimeOffset startedAt,
+        string logDirectory, string message, IReadOnlyDictionary<string, double>? resourcesBefore)
+    {
+        IReadOnlyDictionary<string, double>? resourceChanges = null;
+        if (resourcesBefore != null)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            resourceChanges = ResourceChanges.Between(resourcesBefore, await ReadResourcesAsync(timeout.Token));
+        }
+
+        _logger.LogWarning("Run {RunId} broke off: {Message}; {Count} Chore(s) finished", runId, message, results.Count);
+        var run = new Run(
+            runId,
+            account,
+            _targetedGameBuild,
+            actualGameBuild,
+            results,
+            startedAt,
+            DateTimeOffset.UtcNow,
+            logDirectory,
+            RunStatus.Aborted,
+            message,
+            resourceChanges);
+
+        try
+        {
+            await _notificationService.ShowRunCompletionNotificationAsync(run, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Could not show the Run notification: {Error}", ex.Message);
         }
 
         return run;
@@ -325,4 +480,30 @@ public sealed class RunOrchestrator
 
         return runs;
     }
+}
+
+/// <summary>
+/// How long a Run waits, before each Chore, for its Instance to be ready, and when it gives up and breaks off.
+/// </summary>
+/// <param name="PollInterval">How often the Instance is asked while the Run waits.</param>
+/// <param name="UnansweredChecks">Health checks in a row that get no answer before the Instance counts as gone.</param>
+/// <param name="FrozenAfter">No frame for this long means the game is frozen (or loading).</param>
+/// <param name="FrozenWait">How long a frozen game is waited for before the Run breaks off.</param>
+/// <param name="LoginWait">How long the Run waits for a player to log in (the game restarting) before it breaks off.</param>
+/// <param name="BattleWait">How long a battle is waited out before the Chore is started anyway.</param>
+public sealed record ReadinessPolicy(
+    TimeSpan PollInterval,
+    int UnansweredChecks,
+    TimeSpan FrozenAfter,
+    TimeSpan FrozenWait,
+    TimeSpan LoginWait,
+    TimeSpan BattleWait)
+{
+    public static readonly ReadinessPolicy Default = new(
+        PollInterval: TimeSpan.FromSeconds(3),
+        UnansweredChecks: 3,
+        FrozenAfter: TimeSpan.FromSeconds(5),
+        FrozenWait: TimeSpan.FromSeconds(90),
+        LoginWait: TimeSpan.FromMinutes(2),
+        BattleWait: TimeSpan.FromMinutes(5));
 }

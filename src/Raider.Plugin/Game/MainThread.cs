@@ -108,9 +108,25 @@ internal static class MainThread
             return true;
         }, timeout);
 
+    private static long _lastDrainTicks;
+
+    /// <summary>
+    /// How long ago the main thread last ran its frame (drained the queue); null before the first frame. Read from any
+    /// thread, so Raider can tell a frozen game from a busy one without queueing work.
+    /// </summary>
+    public static TimeSpan? SinceLastFrame
+    {
+        get
+        {
+            var last = Interlocked.Read(ref _lastDrainTicks);
+            return last == 0 ? null : TimeSpan.FromMilliseconds(Environment.TickCount64 - last);
+        }
+    }
+
     /// <summary>Called once per frame on the main thread.</summary>
     internal static void Drain()
     {
+        Interlocked.Exchange(ref _lastDrainTicks, Environment.TickCount64);
         // Bounded so a flood of work cannot stall a frame forever
         for (var i = 0; i < 64 && Queue.TryDequeue(out var work); i++)
         {

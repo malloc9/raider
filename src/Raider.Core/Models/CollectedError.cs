@@ -46,6 +46,13 @@ public sealed record CollectedError(
                 .Select(problem => ForChore(run, result, CollectedErrorKind.Problem, problem, null)));
         }
 
+        if (run.Status == RunStatus.Aborted)
+        {
+            // Once, for the whole Run: the Chores it did not get to are not errors of their own
+            errors.Add(new CollectedError(run.CompletedAt, CollectedErrorKind.Aborted, run.Id, run.Account.Id,
+                run.ActualGameBuild.Version, null, null, run.StatusMessage ?? "The Run broke off"));
+        }
+
         return errors;
     }
 
@@ -72,5 +79,8 @@ public enum CollectedErrorKind
     Problem,
 
     /// <summary>The Run itself broke off with an unexpected error.</summary>
-    RunError
+    RunError,
+
+    /// <summary>The Run broke off because its Instance closed, froze or could not act (see RunStatus.Aborted).</summary>
+    Aborted
 }

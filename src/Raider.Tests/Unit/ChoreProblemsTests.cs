@@ -75,4 +75,17 @@ public sealed class ChoreProblemsTests
         ChoreProblems.Of(ChoreResult.Failed(Chore, "boom", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow)).Should().BeEmpty();
         ChoreProblems.Of(ChoreResult.Success(Chore, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow)).Should().BeEmpty();
     }
+
+    [Fact]
+    public void RewardsTheServerIsKnownToRefuse_AreListed()
+    {
+        var data = new
+        {
+            outcome = "Refused",
+            refused = new[] { new { item = new { league = "SilverI" }, reason = "the game server rejected ClaimLastLeagueRewardCmd; known" } }
+        };
+
+        ChoreProblems.Of(Succeeded(data)).Should().Equal(
+            "refused by the game server: the game server rejected ClaimLastLeagueRewardCmd; known");
+    }
 }

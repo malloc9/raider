@@ -81,4 +81,30 @@ public sealed class RunSummaryTests
     {
         RunSummary.ResourceName(gameName).Should().Be(shown);
     }
+
+    [Fact]
+    public void ABrokenOffRun_SaysWhyFirst_AndInItsHeadline()
+    {
+        var run = new Run("run", TestDataBuilder.CreateAccount(), GameBuild.Unknown, GameBuild.Unknown,
+            new[] { Done("Claim Playtime rewards") }, Now, Now, "logs", RunStatus.Aborted,
+            "Raid stopped answering (the game closed or crashed); 4 Chore(s) not run, from Play Campaign on");
+
+        var lines = RunSummary.Lines(run);
+        lines[0].Kind.Should().Be(RunResultKind.Aborted);
+        lines[0].Detail.Should().Contain("stopped answering");
+        RunSummary.Headline(run).Should().StartWith("broke off");
+    }
+
+    [Fact]
+    public void AClaimTheServerRefused_ShowsAsAProblem_NotAFailure()
+    {
+        var line = RunSummary.Line(Done("Claim Arena rewards", new
+        {
+            outcome = "Refused",
+            refused = new[] { new { item = new { league = "SilverI" }, reason = "the game server rejected ClaimLastLeagueRewardCmd" } }
+        }));
+
+        line.Kind.Should().Be(RunResultKind.Problems);
+        line.Detail.Should().StartWith("nothing taken: refused by the game server");
+    }
 }
