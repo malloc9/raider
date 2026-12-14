@@ -54,6 +54,59 @@ public sealed class PluginInstallerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task GameUpdateWipe_LeavesEmptyFolders_AndCountsAsNotInstalled()
+    {
+        await _service.InstallAsync(_installation, "token-123");
+
+        // What a Plarium Play update leaves: every file it doesn't ship is gone, the folders stay
+        foreach (var file in Directory.EnumerateFiles(_gamePath, "*", SearchOption.AllDirectories)
+                     .Where(f => !f.EndsWith("Raid.exe")))
+            File.Delete(file);
+
+        (await _service.GetInstallStateAsync(_installation)).Should().Be(PluginInstallState.NotInstalled);
+        (await _service.InstallAsync(_installation, "token-456")).Success.Should().BeTrue();
+        (await _service.GetInstallStateAsync(_installation)).Should().Be(PluginInstallState.Installed);
+    }
+
+    [Fact]
+    public async Task RebuiltPlugin_IsNotCurrent_UntilUpdated()
+    {
+        await _service.InstallAsync(_installation, "token-123");
+        _service.IsPluginCurrent(_installation).Should().BeTrue();
+
+        File.WriteAllText(_pluginDll, "plugin built with Raid's interop");
+        _service.IsPluginCurrent(_installation).Should().BeFalse();
+
+        _service.UpdatePlugin(_installation);
+        _service.IsPluginCurrent(_installation).Should().BeTrue();
+        File.ReadAllText(Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll")).Should().Be("plugin built with Raid's interop");
+    }
+
+    [Fact]
+    public async Task UpdatePlugin_WhileTheGameHasItLoaded_SetsTheLoadedOneAside()
+    {
+        await _service.InstallAsync(_installation, "token-123");
+        var installed = Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll");
+        File.WriteAllText(_pluginDll, "new build");
+
+        // Like a running game: open, renamable, not overwritable
+        using (new FileStream(installed, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            _service.IsPluginCurrent(_installation).Should().BeFalse();
+            _service.UpdatePlugin(_installation);
+        }
+
+        File.ReadAllText(installed).Should().Be("new build");
+        File.Exists(installed + ".old-locked").Should().BeTrue();
+    }
+
+    [Fact]
+    public void NoPluginInstalled_IsNotCurrent()
+    {
+        _service.IsPluginCurrent(_installation).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Install_WritesTokenWhereThePluginReadsIt()
     {
         await _service.InstallAsync(_installation, "token-123");

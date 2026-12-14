@@ -37,6 +37,9 @@ public partial class App : Application
                 services.AddSingleton<ISnapshotService, SnapshotService>();
                 services.AddSingleton<IErrorLog>(sp => new JsonLinesErrorLog(logger: sp.GetRequiredService<ILogger<JsonLinesErrorLog>>()));
                 services.AddSingleton<IInstanceDetectionService, InstanceDetectionService>();
+                services.AddSingleton(sp => new PluginRepair(
+                    sp.GetRequiredService<IGameDetectionService>(),
+                    sp.GetRequiredService<IPluginInstallerService>()));
                 // No target game build pinned yet (Unknown): failures count as plain failures, not "broken by game update"
                 services.AddSingleton(sp => new RunOrchestrator(
                     sp.GetRequiredService<IGamePort>(),
