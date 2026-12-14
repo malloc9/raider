@@ -5,7 +5,7 @@ using System.Text.Json;
 /// <summary>
 /// What went wrong inside a Chore that still succeeded: some of its commands failed or were not confirmed by the game
 /// server, some were left for the next Run, or a reward source could not be read. Read from the plugin's result data
-/// (<c>failed</c>, <c>unconfirmed</c>, <c>notAttempted</c>, <c>details.sources</c> with status "unreadable").
+/// (<c>failed</c>, <c>unconfirmed</c>, <c>refused</c>, <c>notAttempted</c>, <c>details.sources</c> with status "unreadable").
 /// A skipped command (its reward was gone by the time it was rechecked) is no problem and is not listed.
 /// </summary>
 public static class ChoreProblems
@@ -21,6 +21,7 @@ public static class ChoreProblems
         var problems = new List<string>();
         problems.AddRange(Items(data, "failed").Select(item => $"failed: {Reason(item)}"));
         problems.AddRange(Items(data, "unconfirmed").Select(item => $"not confirmed: {Reason(item)}"));
+        problems.AddRange(Items(data, "refused").Select(item => $"refused by the game server: {Reason(item)}"));
 
         if (data.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Object)
         {

@@ -44,7 +44,14 @@ public enum RunStatus
     /// Stopped on request before every Chore was attempted: the Chores that finished keep their results, the one
     /// running when the Run was stopped is not recorded, and the rest never ran.
     /// </summary>
-    Stopped
+    Stopped,
+
+    /// <summary>
+    /// Broken off because the Instance could not go on: it closed or crashed, its game froze, nobody was logged in, or
+    /// its plugin cannot act in the game. <see cref="Run.StatusMessage"/> says which. The Chores that finished keep
+    /// their results; the rest never ran (they are not recorded as failed, as nothing was wrong with them).
+    /// </summary>
+    Aborted
 }
 
 /// <summary>

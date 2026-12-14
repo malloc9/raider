@@ -213,7 +213,7 @@ public sealed partial class InstanceViewModel : ObservableObject
             LastRunStatus = run.Status;
             State = run.Status == RunStatus.Stopped
                 ? InstanceState.Idle
-                : run.HasFailures ? InstanceState.Failed : InstanceState.DoneToday;
+                : run.HasFailures || run.Status == RunStatus.Aborted ? InstanceState.Failed : InstanceState.DoneToday;
             LastRunMessage = RunSummary.Headline(run);
             ShowResults(run);
         }

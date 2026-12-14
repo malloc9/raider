@@ -3,8 +3,9 @@ namespace Raider.Plugin.Chores;
 /// <summary>
 /// One reward a Claim Chore found ready to take: the game command that takes it, and a recheck that runs on the main
 /// thread right before the command and returns a reason when the reward is no longer there.
+/// <see cref="KnownRejection"/>: see <see cref="PlannedCommand.KnownRejection"/>.
 /// </summary>
-internal sealed record Claim(string CommandType, object?[] Args, object Item, Func<string?> Recheck);
+internal sealed record Claim(string CommandType, object?[] Args, object Item, Func<string?> Recheck, string? KnownRejection = null);
 
 /// <summary>
 /// What one reward source holds right now: the rewards ready to take, or why it has none (such as "NotInClan" or

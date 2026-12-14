@@ -217,6 +217,42 @@ public sealed class PluginGamePort : IGamePort
         return "";
     }
 
+    /// <summary>The longest the health check may take; the plugin answers it without waiting on a frozen game.</summary>
+    public TimeSpan StatusTimeout { get; set; } = TimeSpan.FromSeconds(8);
+
+    /// <inheritdoc />
+    public async Task<InstanceStatus?> GetInstanceStatusAsync(CancellationToken cancellationToken = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(StatusTimeout);
+        try
+        {
+            var response = await _httpClient.GetAsync("health?battle=1", timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var health = await response.Content.ReadFromJsonAsync<HealthStatusResponse>(_jsonOptions, timeout.Token);
+            return health == null
+                ? null
+                : new InstanceStatus(
+                    health.IsInGame,
+                    health.CannotActReason,
+                    health.SinceLastFrameMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null,
+                    health.InBattle);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Unreachable, timed out or garbled: the Instance is not answering
+            return null;
+        }
+    }
+
     /// <summary>
     /// Checks if the plugin is reachable.
     /// </summary>
@@ -278,6 +314,14 @@ public sealed class PluginGamePort : IGamePort
     {
         public string State { get; set; } = string.Empty;
         public PluginChoreResponse? Result { get; set; }
+    }
+
+    private sealed class HealthStatusResponse
+    {
+        public bool IsInGame { get; set; }
+        public string? CannotActReason { get; set; }
+        public long? SinceLastFrameMs { get; set; }
+        public bool? InBattle { get; set; }
     }
 
     private sealed class GameBuildResponse
