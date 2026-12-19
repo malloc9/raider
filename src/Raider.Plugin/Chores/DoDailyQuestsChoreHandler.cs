@@ -80,7 +80,8 @@ internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
         long Progress,
         int Needed,
         string Status,
-        string[] DoneBy);
+        string[] DoneBy,
+        int? ArtifactLevel = null);
 
     /// <summary>Today's Daily quests.</summary>
     internal static List<DailyQuest> Today(object userWrapper)
@@ -101,6 +102,7 @@ internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
                 var needed = staticData == null ? 0 : Convert.ToInt32(Get(staticData, "NeedCollectPoints"));
                 var state = Get(quest, "QuestStateId")?.ToString() ?? "?";
                 var entry = DailyQuestCatalog.For(kind);
+                var artifactLevel = kind == DailyQuestCatalog.UpgradeArtifactToLevel ? ArtifactLevel(staticData) : null;
                 var status = state switch
                 {
                     "Closed" => "Done",
@@ -112,16 +114,37 @@ internal sealed class DoDailyQuestsChoreHandler : IChoreHandler
                 result.Add(new DailyQuest(
                     Convert.ToInt32(Get(quest, "QuestId")),
                     kind,
-                    entry?.Description ?? $"{kind} (a kind of Daily quest Raider does not know yet)",
+                    artifactLevel is { } level
+                        ? $"Upgrade an artifact to level {level}"
+                        : entry?.Description ?? $"{kind} (a kind of Daily quest Raider does not know yet)",
                     state,
                     Progress(quest),
                     needed,
                     status,
-                    entry?.DoneBy ?? Array.Empty<string>()));
+                    entry?.DoneBy ?? Array.Empty<string>(),
+                    artifactLevel));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The level an "Upgrade an artifact to a level" quest asks for (QuestStaticData.Filter.ArtifactLevel, an
+    /// Il2CppSystem.Nullable&lt;int&gt;); null when the game does not say.
+    /// </summary>
+    private static int? ArtifactLevel(object? staticData)
+    {
+        try
+        {
+            var filter = staticData == null ? null : Get(staticData, "Filter");
+            return filter != null && NullableField(filter, "ArtifactLevel") is { } level ? Convert.ToInt32(level) : null;
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogWarning($"Do Daily quests: could not read the level an artifact quest asks for: {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>

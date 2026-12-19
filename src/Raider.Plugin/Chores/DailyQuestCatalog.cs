@@ -21,6 +21,9 @@ internal static class DailyQuestCatalog
         public bool Solved => DoneBy.Length > 0;
     }
 
+    /// <summary>The kind of "Upgrade an artifact to a level"; the level is in the quest's filter.</summary>
+    public const string UpgradeArtifactToLevel = "UpgradeArtifactsToSpecificLevel";
+
     private static readonly string[] NotYet = Array.Empty<string>();
     private static readonly string[] PlayCampaign = { "Play Campaign" };
 
@@ -38,7 +41,7 @@ internal static class DailyQuestCatalog
         new("DefeatStoryBoss", "Defeat Campaign bosses", PlayCampaign),
         new("DefeatDungeonBoss", "Defeat Dungeon bosses", new[] { "Play Dungeons" }),
         new("UpgradeArtifacts", "Upgrade artifacts", new[] { "Upgrade artifacts" }),
-        new("UpgradeArtifactsToSpecificLevel", "Upgrade an artifact to a level", NotYet),
+        new(UpgradeArtifactToLevel, "Upgrade an artifact to a level", new[] { "Upgrade artifacts" }),
         new("LevelUpHero", "Level up champions", new[] { "Level up champions" }),
         new("RankUpHero", "Rank up a champion", NotYet),
         new("AscendHero", "Ascend a champion", NotYet),
