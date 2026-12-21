@@ -90,9 +90,13 @@ internal static class RunSummary
         return parts.Count == 0 ? "No Chores ran" : string.Join(" · ", parts);
     }
 
-    /// <summary>The Chore a Run is on, while it runs: "▶ Play Faction Wars (12 of 18)".</summary>
-    public static string Running(RunProgress progress) =>
-        $"▶ {progress.Chore.Name} ({progress.Number} of {progress.Count})";
+    /// <summary>
+    /// The Chore a Run is on, while it runs: "▶ Play Faction Wars (12 of 18)"; or, while it waits to run one again,
+    /// "⏸ Waiting until 21:47 for Play Tag Team Arena's next pass (12 of 13)" (local time).
+    /// </summary>
+    public static string Running(RunProgress progress) => progress.WaitingUntil is { } until
+        ? $"⏸ Waiting until {until.ToLocalTime():HH:mm} for {progress.Chore.Name}'s next pass ({progress.Number} of {progress.Count})"
+        : $"▶ {progress.Chore.Name} ({progress.Number} of {progress.Count})";
 
     /// <summary>✓ done, ⚠ done with problems (every one listed), – nothing to do (with the plugin's reason), or ✗ failed.</summary>
     public static RunResultLine Line(ChoreResult result)

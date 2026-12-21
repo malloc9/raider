@@ -56,6 +56,8 @@ public enum RunStatus
 
 /// <summary>
 /// Where a Run is: the Chore that has just started and its place in the Run's order (<paramref name="Number"/> of
-/// <paramref name="Count"/>, counting from 1).
+/// <paramref name="Count"/>, counting from 1). With <paramref name="WaitingUntil"/>, the Run has nothing else to do and
+/// waits until then to run <paramref name="Chore"/> again (see <see cref="Raider.Core.Ports.ChoreExecutionResult.ComeBackIn"/>);
+/// <paramref name="Number"/> is then the last Chore that ran.
 /// </summary>
-public sealed record RunProgress(Chore Chore, int Number, int Count);
+public sealed record RunProgress(Chore Chore, int Number, int Count, DateTimeOffset? WaitingUntil = null);

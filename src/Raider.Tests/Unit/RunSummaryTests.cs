@@ -13,6 +13,21 @@ using FluentAssertions;
 /// </summary>
 public sealed class RunSummaryTests
 {
+    [Fact]
+    public void Running_NamesTheChore_AndItsPlace() =>
+        RunSummary.Running(new RunProgress(TestDataBuilder.CreateChore("ff", "Play Faction Wars", ChoreType.PlayFactionWars), 12, 18))
+            .Should().Be("▶ Play Faction Wars (12 of 18)");
+
+    [Fact]
+    public void Waiting_SaysUntilWhen_InLocalTime_AndForWhichChore()
+    {
+        var until = new DateTimeOffset(2026, 12, 21, 20, 47, 0, TimeSpan.Zero);
+        var chore = TestDataBuilder.CreateChore("tag-team", "Play Tag Team Arena", ChoreType.PlayTagTeamArena);
+
+        RunSummary.Running(new RunProgress(chore, 12, 13, until))
+            .Should().Be($"⏸ Waiting until {until.ToLocalTime():HH:mm} for Play Tag Team Arena's next pass (12 of 13)");
+    }
+
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 
     private static ChoreResult Done(string name, object? data = null) =>

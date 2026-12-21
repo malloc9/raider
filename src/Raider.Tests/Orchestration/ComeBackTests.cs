@@ -57,6 +57,43 @@ public sealed class ComeBackTests
         run.Results.Should().OnlyContain(r => r.Outcome == ChoreOutcome.Success);
     }
 
+    /// <summary>Collects reports as they are made (Progress&lt;T&gt; would post them later).</summary>
+    private sealed class Collect : IProgress<RunProgress>
+    {
+        public List<RunProgress> Reports { get; } = new();
+
+        public void Report(RunProgress value) => Reports.Add(value);
+    }
+
+    [Fact]
+    public async Task WhileTheRunWaits_ItSaysForWhichChore_AndUntilWhen()
+    {
+        _gamePort.SetChoreResultSequence(_tagTeam, ComeBackIn(TimeSpan.FromMilliseconds(300)), Done);
+        var progress = new Collect();
+        var before = DateTimeOffset.UtcNow;
+
+        await _orchestrator.ExecuteRunAsync(_account, _logDirectory, progress: progress);
+
+        // Three Chores, then the wait (after the third of four), then the second pass
+        progress.Reports.Select(r => r.WaitingUntil.HasValue).Should().Equal(false, false, false, true, false);
+        var wait = progress.Reports[3];
+        wait.Chore.Should().Be(_tagTeam);
+        (wait.Number, wait.Count).Should().Be((3, 4));
+        wait.WaitingUntil.Should().BeAfter(before).And.BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
+        (progress.Reports[4].Chore, progress.Reports[4].Number).Should().Be((_tagTeam, 4));
+    }
+
+    [Fact]
+    public async Task AChoreWhoseTimeHasCome_IsNotWaitedFor()
+    {
+        _gamePort.SetChoreResultSequence(_tagTeam, ComeBackIn(TimeSpan.Zero), Done);
+        var progress = new Collect();
+
+        await _orchestrator.ExecuteRunAsync(_account, _logDirectory, progress: progress);
+
+        progress.Reports.Should().HaveCount(4).And.OnlyContain(r => r.WaitingUntil == null);
+    }
+
     [Fact]
     public async Task AChoreWhoseTimeHasCome_GoesBeforeTheNextChoreInRunOrder()
     {

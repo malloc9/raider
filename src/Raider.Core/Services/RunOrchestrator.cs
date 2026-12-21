@@ -144,6 +144,7 @@ public sealed class RunOrchestrator
             {
                 var next = later.MinBy(v => v.Due)!;
                 _logger.LogInformation("Waiting {Wait} to run {ChoreId} again", next.Due - DateTimeOffset.UtcNow, next.Chore.Id);
+                progress?.Report(new RunProgress(next.Chore, number, total, next.Due));
                 try
                 {
                     await Task.Delay(Max(next.Due - DateTimeOffset.UtcNow, TimeSpan.Zero), cancellationToken);
