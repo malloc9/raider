@@ -23,6 +23,12 @@ public sealed class FakeGamePort : IGamePort
     /// </summary>
     public void SetChoreResult(Chore chore, ChoreExecutionResult result) => _choreResults[chore] = result;
 
+    private readonly Dictionary<Chore, Queue<ChoreExecutionResult>> _choreResultSequences = new();
+
+    /// <summary>The results of <paramref name="chore"/>'s next runs, in turn; after them, its SetChoreResult one.</summary>
+    public void SetChoreResultSequence(Chore chore, params ChoreExecutionResult[] results) =>
+        _choreResultSequences[chore] = new Queue<ChoreExecutionResult>(results);
+
     private readonly Dictionary<Chore, Exception> _choreExceptions = new();
 
     /// <summary>Makes executing <paramref name="chore"/> throw, like a broken connection would.</summary>
@@ -79,6 +85,11 @@ public sealed class FakeGamePort : IGamePort
         if (_choreExceptions.TryGetValue(chore, out var exception))
         {
             throw exception;
+        }
+
+        if (_choreResultSequences.TryGetValue(chore, out var sequence) && sequence.TryDequeue(out var next))
+        {
+            return Task.FromResult(next);
         }
 
         if (_choreResults.TryGetValue(chore, out var result))

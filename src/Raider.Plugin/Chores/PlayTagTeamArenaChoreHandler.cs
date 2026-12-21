@@ -8,7 +8,8 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// Play Tag Team Arena: fights each Tag Team Arena opponent not fought yet, one by one, on Auto, win or lose, while
 /// Tag Team Arena tokens last; but only opponents where at least 2 of the player's 3 teams have more team power
 /// than the enemy team they face (team 1 against team 1, 2 against 2, 3 against 3). Others are skipped. When the
-/// list is used up it takes the free refresh if one is ready, never a paid one.
+/// list is used up it takes the free refresh if one is ready, never a paid one. If the free refresh is not ready yet,
+/// the result says when it will be (<c>comeBackInSeconds</c>), and Raider runs the Chore again then.
 /// <para>
 /// Real battles, driven through the Tag Team Arena screens like Play Classic Arena (see
 /// docs/arena-ui-findings.md). Opening an opponent (<c>Arena3x3BattleOpponentItemContext.OnStartBattleClick()</c>)
@@ -135,6 +136,8 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         var skipped = new List<object>();
         var seen = new HashSet<long>();
         string stopReason;
+        // Tokens left but every listed opponent used up: when the free refresh comes, for the Run to come back then
+        TimeSpan? comeBackIn = null;
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -160,6 +163,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             if (next.Stop != null)
             {
                 stopReason = next.Stop;
+                comeBackIn = next.ComeBackIn;
                 break;
             }
 
@@ -209,6 +213,8 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             fights,
             skipped,
             tokensLeft = await MainThread.RunAsync(Tokens),
+            // Raider runs the Chore again after this long (the free refresh), doing other Chores meanwhile
+            comeBackInSeconds = comeBackIn is { } wait ? (long?)Math.Ceiling(wait.TotalSeconds) : null,
             gemsCollected = 0
         });
     }
@@ -500,7 +506,12 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             return new Next { RefreshFree = true };
         }
 
-        return new Next { Stop = $"every listed opponent has been fought or skipped; free refresh in {Screens.Value(list, "_freeRefreshTimeLeft")}" };
+        var timeLeft = Screens.Value(list, "_freeRefreshTimeLeft");
+        return new Next
+        {
+            Stop = $"every listed opponent has been fought or skipped; free refresh in {timeLeft}",
+            ComeBackIn = TimeLeft.Parse(timeLeft)
+        };
     }
 
     /// <summary>
@@ -624,6 +635,8 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         public string? Opponent { get; init; }
         public bool RefreshFree { get; init; }
         public string? Stop { get; init; }
+        /// <summary>With <see cref="Stop"/>: when the free refresh brings new opponents, if it could be read.</summary>
+        public TimeSpan? ComeBackIn { get; init; }
         public string? Problem { get; init; }
     }
 

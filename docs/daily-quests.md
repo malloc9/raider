@@ -32,7 +32,7 @@ The list grows with Raider. When a Chore learns a new kind of Daily quest, updat
 | DefeatStoryBoss | Defeat Campaign bosses | Play Campaign |
 | DefeatDungeonBoss | Defeat Dungeon bosses | Play Dungeons (the lowest Dungeon stage beaten; energy) |
 | UpgradeArtifacts | Upgrade artifacts | Upgrade artifacts (an unworn artifact, cheapest first; silver; at most 10 a Run) |
-| UpgradeArtifactsToSpecificLevel | Upgrade an artifact to a level | not yet |
+| UpgradeArtifactsToSpecificLevel | Upgrade an artifact to a level | Upgrade artifacts (an unworn artifact below the quest's level, the cheapest and closest to it first, upgraded until it reaches that level; silver; at most 20 upgrades a Run) |
 | LevelUpHero | Level up champions | Level up champions (feeds 1★ Common food champions only; with no food, summons Mystery shards for some, at most 10 a Run) |
 | RankUpHero | Rank up a champion | not yet |
 | AscendHero | Ascend a champion | not yet |

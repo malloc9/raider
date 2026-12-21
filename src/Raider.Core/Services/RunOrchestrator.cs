@@ -35,6 +35,9 @@ public sealed class RunOrchestrator
     /// <summary>How long the Run waits for its Instance to be ready before each Chore; see <see cref="ReadinessPolicy"/>.</summary>
     public ReadinessPolicy Readiness { get; set; } = ReadinessPolicy.Default;
 
+    /// <summary>When a Chore that has more to do later (see <see cref="ChoreExecutionResult.ComeBackIn"/>) is run again.</summary>
+    public ComeBackPolicy ComeBack { get; set; } = ComeBackPolicy.Default;
+
     /// <summary>
     /// Executes a complete Run for the given account. Cancelling <paramref name="cancellationToken"/> stops the Run:
     /// the Chore running then is asked to stop and is not recorded, no further Chore starts, and the Run comes back
@@ -124,11 +127,45 @@ public sealed class RunOrchestrator
         // Always in Run order: the order is fixed by Raider, not by how the Routine was saved
         var runOrder = account.Routine.RunOrder().ToList();
         var number = 0;
-        foreach (var chore in runOrder)
+        var pending = new Queue<Chore>(runOrder);
+        // Chores to run again once their time comes; the Run does the others meanwhile
+        var later = new List<ComeBackVisit>();
+        var total = runOrder.Count;
+        while (pending.Count > 0 || later.Count > 0)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, null, resourcesBefore);
+            }
+
+            // A Chore whose time has come goes before the next one in Run order; with only those left, wait for one
+            var visit = later.Where(v => v.Due <= DateTimeOffset.UtcNow).MinBy(v => v.Due);
+            if (visit == null && pending.Count == 0)
+            {
+                var next = later.MinBy(v => v.Due)!;
+                _logger.LogInformation("Waiting {Wait} to run {ChoreId} again", next.Due - DateTimeOffset.UtcNow, next.Chore.Id);
+                try
+                {
+                    await Task.Delay(Max(next.Due - DateTimeOffset.UtcNow, TimeSpan.Zero), cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return await StoppedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory, null, resourcesBefore);
+                }
+
+                continue;
+            }
+
+            Chore chore;
+            int pass;
+            if (visit != null)
+            {
+                later.Remove(visit);
+                (chore, pass) = (visit.Chore, visit.Pass);
+            }
+            else
+            {
+                (chore, pass) = (pending.Dequeue(), 1);
             }
 
             // An Instance that closed, froze or cannot act fails every Chore left the same way: the Run breaks off
@@ -146,10 +183,10 @@ public sealed class RunOrchestrator
             if (notReady != null)
             {
                 return await AbortedAsync(runId, account, actualGameBuild, results, startedAt, logDirectory,
-                    $"{notReady}; {runOrder.Count - results.Count} Chore(s) not run, from {chore.Name} on", resourcesBefore);
+                    $"{notReady}; {pending.Count + (pass == 1 ? 1 : 0)} Chore(s) not run, from {chore.Name} on", resourcesBefore);
             }
 
-            progress?.Report(new RunProgress(chore, ++number, runOrder.Count));
+            progress?.Report(new RunProgress(chore, ++number, total));
 
             var choreStartedAt = DateTimeOffset.UtcNow;
             _logger.LogInformation("Executing chore {ChoreId} ({ChoreName})", chore.Id, chore.Name);
@@ -173,10 +210,19 @@ public sealed class RunOrchestrator
 
             ChoreResult choreResult;
 
+            // A later pass is its own line in the Run's results
+            var recorded = pass == 1 ? chore : chore with { Name = $"{chore.Name} (pass {pass})" };
             if (executionResult.Success)
             {
-                choreResult = ChoreResult.Success(chore, choreStartedAt, choreCompletedAt, executionResult.GemsCollected, executionResult.Data);
+                choreResult = ChoreResult.Success(recorded, choreStartedAt, choreCompletedAt, executionResult.GemsCollected, executionResult.Data);
                 _logger.LogInformation("Chore {ChoreId} succeeded with {GemsCollected} gems collected", chore.Id, executionResult.GemsCollected);
+
+                if (ComeBack.Schedules(executionResult.ComeBackIn, pass) is { } wait)
+                {
+                    later.Add(new ComeBackVisit(chore, choreCompletedAt + wait, pass + 1));
+                    total++;
+                    _logger.LogInformation("Chore {ChoreId} has more to do in {Wait}; it runs again then", chore.Id, wait);
+                }
             }
             else
             {
@@ -188,7 +234,7 @@ public sealed class RunOrchestrator
 
                 // Create chore result with correct outcome for snapshot
                 var choreResultForSnapshot = new ChoreResult(
-                    chore,
+                    recorded,
                     outcome,
                     executionResult.ErrorMessage,
                     null,
@@ -219,7 +265,7 @@ public sealed class RunOrchestrator
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     // Stopped while the snapshot was taken: the failure is kept, without a snapshot
-                    stoppedDuring = chore.Name;
+                    stoppedDuring = recorded.Name;
                 }
                 catch (Exception ex)
                 {
@@ -284,6 +330,8 @@ public sealed class RunOrchestrator
     /// A battle that does not end within <see cref="ReadinessPolicy.BattleWait"/> is left to the Chore, which says
     /// what to do about it.
     /// </summary>
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
     private async Task<string?> WaitUntilReadyAsync(Chore chore, CancellationToken cancellationToken)
     {
         var policy = Readiness;
@@ -481,6 +529,31 @@ public sealed class RunOrchestrator
         return runs;
     }
 }
+
+/// <summary>
+/// When a Chore that says it has more to do later is run again within the same Run. Until then the Run goes on with its
+/// other Chores; once only such Chores are left, it waits for them.
+/// </summary>
+/// <param name="MaxWait">The longest wait a Run takes on; a Chore with more to do later than this waits for the next Run.</param>
+/// <param name="MaxPasses">The most times one Chore runs in one Run.</param>
+public sealed record ComeBackPolicy(TimeSpan MaxWait, int MaxPasses)
+{
+    public static readonly ComeBackPolicy Default = new(MaxWait: TimeSpan.FromMinutes(20), MaxPasses: 3);
+
+    /// <summary>
+    /// How long until pass <paramref name="pass"/>'s Chore runs again, for a result saying
+    /// <paramref name="comeBackIn"/>; null when it doesn't run again in this Run.
+    /// </summary>
+    public TimeSpan? Schedules(TimeSpan? comeBackIn, int pass) =>
+        comeBackIn is { } wait && wait <= MaxWait && pass < MaxPasses
+            ? Max(wait, TimeSpan.Zero)
+            : null;
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+}
+
+/// <summary>A Chore to run again at <paramref name="Due"/>, as its pass number <paramref name="Pass"/>.</summary>
+internal sealed record ComeBackVisit(Chore Chore, DateTimeOffset Due, int Pass);
 
 /// <summary>
 /// How long a Run waits, before each Chore, for its Instance to be ready, and when it gives up and breaks off.
