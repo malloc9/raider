@@ -46,6 +46,11 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
     private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(28);
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan BattleWait = TimeSpan.FromMinutes(15);
+
+    /// <summary>How long team selection may take to fill in the teams (see <see cref="TagTeamTeams"/>).</summary>
+    private static readonly TimeSpan TeamsLoadWait = TimeSpan.FromSeconds(10);
+
+    private static readonly TimeSpan TeamsReadAgain = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(1);
 
     public async Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters)
@@ -202,8 +207,9 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         }
 
         done:
-        log.LogInfo($"{ChoreName}: {fights.Count} fight(s), {skipped.Count} skipped, stopped: {stopReason}");
+        // A fight that failed before it started is kept with the fights (it says why the Chore stopped), not counted
         var finished = fights.OfType<Fight>().ToList();
+        log.LogInfo($"{ChoreName}: {finished.Count} fight(s), {skipped.Count} skipped, stopped: {stopReason}");
         return new ChoreHandlerResult(true, null, new
         {
             outcome = finished.Count == 0 ? "NothingToDo" : "Success",
@@ -244,43 +250,25 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             return new FightFailed(opponentName, "the team selection screen did not open (a popup may be in the way)");
         }
 
-        // Compare the teams, then start or back out
-        var decision = await MainThread.RunAsync(() =>
+        // Compare the teams, then start or back out. The screen fills the teams in as it loads: until they are all
+        // there, read them again, and only give up (closing the screen) once that has taken too long
+        var teamsDeadline = DateTime.UtcNow + TeamsLoadWait;
+        Decision decision;
+        while (true)
         {
-            var dialog = Screens.Find(Screens.Active(), TeamDialogType);
-            if (dialog == null)
+            var lastTry = DateTime.UtcNow + TeamsReadAgain >= teamsDeadline;
+            decision = await MainThread.RunAsync(() => Decide(lastTry));
+            if (!decision.Loading || lastTry)
             {
-                return new Decision(false, null, null, "the team selection screen closed");
+                break;
             }
 
-            var ours = SquadPowers(Get(dialog, "_userSquads"));
-            var theirs = SquadPowers(Get(dialog, "_enemySquads"));
-            if (ours.Count != 3 || theirs.Count != 3)
-            {
-                Call(dialog, "Close");
-                return new Decision(false, ours, theirs, $"expected 3 teams a side, saw {ours.Count} and {theirs.Count}");
-            }
-
-            if (ours.Any(p => p <= 0))
-            {
-                Call(dialog, "Close");
-                return new Decision(false, ours, theirs, "not all 3 of your teams are filled (pick your Tag Team Arena teams in Raid once)");
-            }
-
-            var stronger = Enumerable.Range(0, 3).Count(i => ours[i] > theirs[i]);
-            if (stronger < StrongerTeamsNeeded)
-            {
-                Call(dialog, "Close");
-                return new Decision(false, ours, theirs, null);
-            }
-
-            Call(dialog, "StartBattle");
-            return new Decision(true, ours, theirs, null);
-        });
+            await Task.Delay(TeamsReadAgain, token);
+        }
 
         if (decision.Problem != null)
         {
-            return new FightFailed(opponentName, decision.Problem);
+            return new FightFailed(opponentName, decision.Problem, decision.Ours, decision.Theirs);
         }
 
         if (!decision.Fight)
@@ -700,7 +688,42 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
     }
 
     /// <summary>Team selection's verdict: fight, or why not, with both sides' team powers.</summary>
-    private sealed record Decision(bool Fight, List<int>? Ours, List<int>? Theirs, string? Problem);
+    private sealed record Decision(bool Fight, List<int>? Ours, List<int>? Theirs, string? Problem, bool Loading = false);
+
+    /// <summary>
+    /// Team selection's verdict (main thread): fight (the battle is started), skip, or a problem (the screen is closed).
+    /// Teams not all there yet are <see cref="Decision.Loading"/>, and the screen is left open, unless
+    /// <paramref name="lastTry"/>.
+    /// </summary>
+    private static Decision Decide(bool lastTry)
+    {
+        var dialog = Screens.Find(Screens.Active(), TeamDialogType);
+        if (dialog == null)
+        {
+            return new Decision(false, null, null, "the team selection screen closed");
+        }
+
+        var ours = SquadPowers(Get(dialog, "_userSquads"));
+        var theirs = SquadPowers(Get(dialog, "_enemySquads"));
+        if (TagTeamTeams.NotReady(ours, theirs) is { } notReady)
+        {
+            if (lastTry)
+            {
+                Call(dialog, "Close");
+            }
+
+            return new Decision(false, ours, theirs, notReady, Loading: !lastTry);
+        }
+
+        if (TagTeamTeams.Stronger(ours, theirs) < StrongerTeamsNeeded)
+        {
+            Call(dialog, "Close");
+            return new Decision(false, ours, theirs, null);
+        }
+
+        Call(dialog, "StartBattle");
+        return new Decision(true, ours, theirs, null);
+    }
 
     private sealed record Fight(string Opponent, string Result, List<string> Rounds, List<int> OurTeamPowers, List<int> EnemyTeamPowers);
 
@@ -712,5 +735,5 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
     /// <summary>The game would not start the fight and said why; the Chore goes on with the next opponent.</summary>
     private sealed record Refused(string Opponent, string GameMessage);
 
-    private sealed record FightFailed(string Opponent, string Reason);
+    private sealed record FightFailed(string Opponent, string Reason, List<int>? OurTeamPowers = null, List<int>? EnemyTeamPowers = null);
 }
