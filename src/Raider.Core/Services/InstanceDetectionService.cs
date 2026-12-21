@@ -18,11 +18,17 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
 
     private readonly PluginConnection _connection;
     private readonly HttpMessageHandler? _innerHandler;
+    private readonly Func<string?> _bundledPluginBuild;
 
-    public InstanceDetectionService(PluginConnection connection, HttpMessageHandler? innerHandler = null)
+    /// <param name="bundledPluginBuild">The plugin build Raider ships; defaults to <see cref="PluginBuildId.Bundled"/>.</param>
+    public InstanceDetectionService(
+        PluginConnection connection,
+        HttpMessageHandler? innerHandler = null,
+        Func<string?>? bundledPluginBuild = null)
     {
         _connection = connection;
         _innerHandler = innerHandler;
+        _bundledPluginBuild = bundledPluginBuild ?? (() => PluginBuildId.Bundled);
     }
 
     public async Task<IReadOnlyList<Instance>> DetectInstancesAsync(IReadOnlyList<Account> accounts, CancellationToken cancellationToken = default)
@@ -46,7 +52,8 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
             if (process.MainWindowHandle == IntPtr.Zero)
                 continue;
 
-            var player = await IdentifyPlayerAsync(process.Id, cancellationToken);
+            var health = await ReadHealthAsync(process.Id, cancellationToken);
+            var player = PlayerFrom(health);
             var account = player == null
                 ? null
                 : accounts.FirstOrDefault(a => a.GameUserId == player.UserId);
@@ -62,7 +69,8 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
                 LastRunStatus: null,
                 LastRunMessage: null,
                 GameUserId: player?.UserId,
-                PlayerName: player?.PlayerName));
+                PlayerName: player?.PlayerName,
+                RunsOutdatedPlugin: health != null && PluginBuildId.IsOutdated(health.PluginBuild, _bundledPluginBuild())));
         }
 
         return instances;
@@ -72,7 +80,16 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
     /// Asks the plugin in process <paramref name="pid"/> who is logged in; null when the plugin isn't loaded there,
     /// can't be reached, or nobody is logged in yet.
     /// </summary>
-    public async Task<LoggedInPlayer?> IdentifyPlayerAsync(int pid, CancellationToken cancellationToken = default)
+    public async Task<LoggedInPlayer?> IdentifyPlayerAsync(int pid, CancellationToken cancellationToken = default) =>
+        PlayerFrom(await ReadHealthAsync(pid, cancellationToken));
+
+    private static LoggedInPlayer? PlayerFrom(HealthResponse? health) =>
+        health is { IsInGame: true, UserId: { Length: > 0 } userId }
+            ? new LoggedInPlayer(userId, health.PlayerName)
+            : null;
+
+    /// <summary>The health check of the plugin in process <paramref name="pid"/>; null when it doesn't answer.</summary>
+    private async Task<HealthResponse?> ReadHealthAsync(int pid, CancellationToken cancellationToken)
     {
         if (_connection.InstanceFor(pid) == null)
             return null;
@@ -86,10 +103,7 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
 
         try
         {
-            var health = await client.GetFromJsonAsync<HealthResponse>("health", JsonOptions, cancellationToken);
-            return health is { IsInGame: true, UserId: { Length: > 0 } userId }
-                ? new LoggedInPlayer(userId, health.PlayerName)
-                : null;
+            return await client.GetFromJsonAsync<HealthResponse>("health", JsonOptions, cancellationToken);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -115,6 +129,7 @@ public sealed class InstanceDetectionService : IInstanceDetectionService
         public bool IsInGame { get; set; }
         public string? UserId { get; set; }
         public string? PlayerName { get; set; }
+        public string? PluginBuild { get; set; }
     }
 }
 
