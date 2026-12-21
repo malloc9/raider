@@ -24,7 +24,13 @@ internal sealed class PlayFactionWarsChoreHandler : SpendKeysChoreHandler
     protected override string NoStageReason => "NoFactionWarsStageBeaten";
     protected override string NoKeysReason => "NoFactionWarsKeysLeft";
 
-    /// <summary>Each Crypt's highest beaten stage (Hard before Normal), the highest first.</summary>
+    /// <summary>How many lower beaten stages of a Crypt a Run may drop to after losing on its best one.</summary>
+    private const int MaxStageDrops = 3;
+
+    /// <summary>
+    /// Each Crypt's highest beaten stage (Hard before Normal), the highest first. Each one leads down to the Crypt's next
+    /// lower beaten stages: a lost fight drops one stage instead of spending more keys on the same one.
+    /// </summary>
     protected override List<StageInfo> StagesToPlay(object userWrapper, List<string> errors)
     {
         var regionType = GameAccess.FindGameType(RegionTypeIdName)
@@ -38,14 +44,11 @@ internal sealed class PlayFactionWarsChoreHandler : SpendKeysChoreHandler
         var crypts = Enum.GetNames(regionType).Where(n => n.StartsWith("Fraction_"))
             .ToDictionary(n => Convert.ToInt32(Enum.Parse(regionType, n)), n => n["Fraction_".Length..]);
 
-        return PassedStagesInArea(GameEnum(AreaTypeIdName, "Fractions"), errors)
+        var beaten = PassedStagesInArea(GameEnum(AreaTypeIdName, "Fractions"), errors)
             .Where(s => crypts.ContainsKey(s.Region))
             .Select(s => new StageInfo(s.Id, $"{crypts[s.Region]} {DifficultyName(s.Difficulty)}", s.Number,
-                rankBases.GetValueOrDefault(s.Difficulty) + s.Number) { KeyResource = s.Region })
-            .GroupBy(s => s.KeyResource)
-            .Select(crypt => crypt.MaxBy(s => s.Rank)!)
-            .OrderByDescending(s => s.Rank)
-            .ToList();
+                rankBases.GetValueOrDefault(s.Difficulty) + s.Number) { KeyResource = s.Region });
+        return StageLadder.Build(beaten, s => s.KeyResource, s => s.Rank, (s, easier) => s with { Easier = easier }, MaxStageDrops);
     }
 
     private static string DifficultyName(int difficulty) =>

@@ -86,6 +86,24 @@ public sealed class PluginInstallerService : IPluginInstallerService
         }
     }
 
+    /// <inheritdoc />
+    public bool RefreshPlugin(GameInstallation gameInstallation)
+    {
+        var pluginsPath = Path.Combine(gameInstallation.GamePath, "BepInEx", "plugins");
+        var installed = Path.Combine(pluginsPath, PluginDllName);
+        if (!File.Exists(installed) || !File.Exists(_pluginDllPath))
+            return false;
+
+        var shipped = PluginBuildId.Of(_pluginDllPath);
+        if (shipped == null || shipped == PluginBuildId.Of(installed))
+            return false;
+
+        DeleteOldPluginBuilds(pluginsPath);
+        ReplacePluginDll(_pluginDllPath, pluginsPath);
+        _logger.LogInformation("Replaced the plugin in {PluginsPath} with build {Build}", pluginsPath, shipped);
+        return true;
+    }
+
     public Task<PluginInstallState> GetInstallStateAsync(
         GameInstallation gameInstallation,
         CancellationToken cancellationToken = default)

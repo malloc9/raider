@@ -21,6 +21,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
     private readonly Func<int, RunOrchestrator> _orchestratorForInstance;
     private readonly IGameDetectionService _gameDetectionService;
     private readonly PluginConnection _pluginConnection;
+    private readonly IPluginInstallerService _pluginInstallerService;
     private readonly ILogger<InstancesAndAccountsViewModel> _logger;
     private CancellationTokenSource? _refreshCts;
     private readonly object _instancesLock = new();
@@ -31,8 +32,10 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
         Func<int, RunOrchestrator> orchestratorForInstance,
         IGameDetectionService gameDetectionService,
         PluginConnection pluginConnection,
+        IPluginInstallerService pluginInstallerService,
         ILogger<InstancesAndAccountsViewModel> logger)
     {
+        _pluginInstallerService = pluginInstallerService;
         _gameDetectionService = gameDetectionService;
         _pluginConnection = pluginConnection;
         _instanceDetectionService = instanceDetectionService;
@@ -91,11 +94,32 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
             }
 
             _pluginConnection.Token = (await File.ReadAllTextAsync(tokenPath)).Trim();
+            RefreshPlugin(game!);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error reading plugin token");
             AddLog($"Could not read the plugin token: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The game loads the plugin only when it starts, and only the build in its folder: after Raider is rebuilt, put the
+    /// new build there, or the game keeps running the old one (and none of Raider's later fixes) start after start.
+    /// </summary>
+    private void RefreshPlugin(GameInstallation game)
+    {
+        try
+        {
+            if (_pluginInstallerService.RefreshPlugin(game))
+            {
+                AddLog("Updated the Raider plugin in the game folder; a running Raid loads it once restarted");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Error updating the plugin");
+            AddLog($"Could not update the Raider plugin in the game folder: {ex.Message}");
         }
     }
 
@@ -164,6 +188,11 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
                 foreach (var instance in detectedInstances)
                 {
                     var existing = Instances.FirstOrDefault(i => i.Id == instance.Id);
+                    if (instance.RunsOutdatedPlugin && existing?.RunsOutdatedPlugin != true)
+                    {
+                        AddLog($"Raid (pid {instance.ProcessId}) runs an older Raider plugin build; restart it to get Raider's latest fixes");
+                    }
+
                     if (existing != null)
                     {
                         // Keeps its Run state and last results; only who is logged in can change
