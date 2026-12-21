@@ -10,8 +10,9 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// <para>
 /// Game side:
 /// <list type="bullet">
-/// <item>Classic Arena: <c>UserWrapper.Arena</c>; <c>IsWeeklyRewardAvailable()</c>, and the league it is for in
-/// <c>ArenaData.LastWeeklyRewardLeagueId</c>; <c>ClaimLastLeagueRewardCmd(leagueId)</c> takes it.</item>
+/// <item>Classic Arena: <c>UserWrapper.Arena</c>; <c>IsWeeklyRewardAvailable()</c>, and the rewards waiting per league
+/// in <c>ArenaData.WeeklyRewardsByLeagueId</c>; <c>ClaimLastLeagueRewardCmd(leagueId)</c> takes the last one waiting
+/// for a league, so each league is claimed once per reward waiting (see <see cref="LeagueRewardPlan"/>).</item>
 /// <item>Live Arena: <c>UserWrapper.LiveArena</c>, only when <c>Enabled</c>. <c>DailyRewardIsAvailable()</c> →
 /// <c>CollectLiveArenaDailyQuestRewardCmd()</c>; <c>RegularRewardAvailable()</c> →
 /// <c>CollectLiveArenaRegularQuestRewardCmd()</c>; each <c>DailyWinsRewards</c> win count the game's own
@@ -50,13 +51,38 @@ internal sealed class ClaimArenaRewardsChoreHandler : IChoreHandler
             return SourceFinding.Nothing("NoLeagueReward");
         }
 
-        var league = GetRequired(GetRequired(GetRequired(user, "Arena"), "ArenaData"), "LastWeeklyRewardLeagueId");
-        return SourceFinding.Ready(new[]
+        var leagues = WaitingByLeague(user)
+            .Select(l => (League: l.League, Waiting: l.Waiting, Rank: Convert.ToInt32(l.League)));
+        var claims = LeagueRewardPlan.Claims(leagues);
+        if (claims.Count == 0)
         {
-            new Claim(LeagueCommand, new[] { league }, new { league = league.ToString() },
-                Recheck(LeagueRewardReady, "the weekly league reward is no longer waiting"))
-        });
+            // The game shows a reward, but no league holds one to take: claiming would only be refused
+            return SourceFinding.Nothing("NoLeagueRewardWaiting");
+        }
+
+        return SourceFinding.Ready(claims.Select(c => new Claim(LeagueCommand, new[] { c.League },
+            new { league = c.League.ToString(), reward = c.Nth },
+            Recheck(u => Waiting(u, c.League) > 0, $"no {c.League} league reward is waiting any more"),
+            LeagueRejection)));
     }
+
+    /// <summary>The rewards waiting per league (<c>ArenaData.WeeklyRewardsByLeagueId</c>), copied out first.</summary>
+    private static List<(object League, int Waiting)> WaitingByLeague(object user) =>
+        Items(Get(GetRequired(GetRequired(user, "Arena"), "ArenaData"), "WeeklyRewardsByLeagueId"))
+            .Select(entry => (League: Get(entry, "Key"), Waiting: Items(Get(entry, "Value")).Count()))
+            .Where(l => l.League != null)
+            .Select(l => (l.League!, l.Waiting))
+            .ToList();
+
+    private static int Waiting(object user, object league) =>
+        WaitingByLeague(user).Where(l => Equals(l.League, league)).Sum(l => l.Waiting);
+
+    /// <summary>
+    /// A refusal is reported but does not fail the Chore. Claiming for <c>LastWeeklyRewardLeagueId</c> alone was refused
+    /// every day on 12.0 (Dec 2026); claims now go to the leagues that hold a reward, so a refusal is unexpected.
+    /// </summary>
+    private const string LeagueRejection =
+        "the server refused a league reward the game shows as waiting (claim it in Raid to check)";
 
     private static bool LeagueRewardReady(object user) => Ask(GetRequired(user, "Arena"), "IsWeeklyRewardAvailable");
 

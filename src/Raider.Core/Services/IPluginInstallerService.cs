@@ -33,14 +33,8 @@ public interface IPluginInstallerService
     Task<string> GetOrCreateTokenAsync(GameInstallation gameInstallation, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Whether the plugin in the game folder is the build that comes with this Raider (same bytes). False when Raider
-    /// was rebuilt since, or when no plugin is installed.
+    /// Puts the plugin build Raider ships into an installed game folder when the one there differs, so the game's next
+    /// start loads it. Returns whether it was replaced; does nothing where the plugin is not installed.
     /// </summary>
-    bool IsPluginCurrent(GameInstallation gameInstallation);
-
-    /// <summary>
-    /// Copies the plugin that comes with this Raider into the game folder, leaving BepInEx as it is. A running game
-    /// keeps the build it loaded until it is restarted.
-    /// </summary>
-    void UpdatePlugin(GameInstallation gameInstallation);
+    bool RefreshPlugin(GameInstallation gameInstallation);
 }

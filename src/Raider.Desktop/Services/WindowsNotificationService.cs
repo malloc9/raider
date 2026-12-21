@@ -11,6 +11,12 @@ public sealed class WindowsNotificationService : INotificationService
 {
     public async Task ShowRunCompletionNotificationAsync(Run run, CancellationToken cancellationToken = default)
     {
+        if (run.Status == RunStatus.Aborted)
+        {
+            await ShowToastAsync("Raider: Run broke off", $"Account {run.Account.DisplayName}: {run.StatusMessage}", cancellationToken);
+            return;
+        }
+
         // Only show notification if there are failures (already checked by caller, but defensive)
         if (!run.HasFailures)
         {

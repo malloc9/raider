@@ -49,7 +49,8 @@ internal static class ClaimChore
             ? ChorePlan.Nothing("NothingToClaim", details)
             : new ChorePlan(
                 plan.Claims.Select(c => new PlannedCommand(c.Claim.CommandType, c.Claim.Args,
-                    new { source = c.Source, reward = c.Claim.Item }, c.Claim.Recheck)).ToList(),
+                    new { source = c.Source, reward = c.Claim.Item }, c.Claim.Recheck,
+                    KnownRejection: c.Claim.KnownRejection)).ToList(),
                 "",
                 details);
     }

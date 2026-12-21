@@ -58,7 +58,7 @@ internal static class GameCommands
                 Call(command, "IfOk", ToIl2CppAction(() => answer.TrySetResult(CommandResult.Ok())));
                 // The callback has no reason; the command's server response is read for it below
                 Call(command, "IfError", ToIl2CppAction(() =>
-                    answer.TrySetResult(CommandResult.Failed($"the game server rejected {shortName}"))));
+                    answer.TrySetResult(CommandResult.Rejected($"the game server rejected {shortName}"))));
                 sent = command;
                 Call(command, "IfCancelled", ToIl2CppAction(() =>
                     answer.TrySetResult(CommandResult.Failed($"the game cancelled {shortName}"))));
@@ -180,12 +180,15 @@ internal enum CommandStatus
 }
 
 /// <summary>What happened to one game command, and why when it was not ok.</summary>
-internal sealed record CommandResult(CommandStatus Status, string? Error)
+/// <param name="ByServer">The game server answered with an error (a <see cref="CommandStatus.Failed"/> command that did
+/// reach it), as opposed to a command that never started or that the game cancelled.</param>
+internal sealed record CommandResult(CommandStatus Status, string? Error, bool ByServer = false)
 {
     public bool Succeeded => Status == CommandStatus.Ok;
 
     public static CommandResult Ok() => new(CommandStatus.Ok, null);
     public static CommandResult Failed(string error) => new(CommandStatus.Failed, error);
+    public static CommandResult Rejected(string error) => new(CommandStatus.Failed, error, ByServer: true);
     public static CommandResult Skipped(string reason) => new(CommandStatus.Skipped, reason);
     public static CommandResult Unconfirmed(string reason) => new(CommandStatus.Unconfirmed, reason);
 }

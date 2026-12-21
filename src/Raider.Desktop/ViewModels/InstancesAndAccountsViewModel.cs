@@ -221,6 +221,11 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
                 foreach (var instance in detectedInstances)
                 {
                     var existing = Instances.FirstOrDefault(i => i.Id == instance.Id);
+                    if (instance.RunsOutdatedPlugin && existing?.RunsOutdatedPlugin != true)
+                    {
+                        AddLog($"Raid (pid {instance.ProcessId}) runs an older Raider plugin build; restart it to get Raider's latest fixes");
+                    }
+
                     if (existing != null)
                     {
                         // Keeps its Run state and last results; only who is logged in can change
@@ -245,7 +250,7 @@ public sealed partial class InstancesAndAccountsViewModel : ObservableObject
             }
             RunAllInstancesCommand.NotifyCanExecuteChanged();
 
-            var stale = Instances.Count(i => StartedBefore(i.ProcessId, _pluginChangedAt));
+            var stale = Instances.Count(i => i.RunsOutdatedPlugin || StartedBefore(i.ProcessId, _pluginChangedAt));
             StatusMessage = stale > 0
                 ? $"Found {Instances.Count} instance(s); {stale} still on the old plugin: restart them to load the new one"
                 : $"Found {Instances.Count} instance(s)";

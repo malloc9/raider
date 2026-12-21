@@ -69,41 +69,22 @@ public sealed class PluginInstallerIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task RebuiltPlugin_IsNotCurrent_UntilUpdated()
+    public void RefreshPlugin_WhileTheGameHasItLoaded_SetsTheLoadedOneAside()
     {
-        await _service.InstallAsync(_installation, "token-123");
-        _service.IsPluginCurrent(_installation).Should().BeTrue();
-
-        File.WriteAllText(_pluginDll, "plugin built with Raid's interop");
-        _service.IsPluginCurrent(_installation).Should().BeFalse();
-
-        _service.UpdatePlugin(_installation);
-        _service.IsPluginCurrent(_installation).Should().BeTrue();
-        File.ReadAllText(Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll")).Should().Be("plugin built with Raid's interop");
-    }
-
-    [Fact]
-    public async Task UpdatePlugin_WhileTheGameHasItLoaded_SetsTheLoadedOneAside()
-    {
-        await _service.InstallAsync(_installation, "token-123");
+        // Two real assemblies stand for two plugin builds
+        File.Copy(typeof(PluginBuildId).Assembly.Location, _pluginDll, overwrite: true);
         var installed = Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll");
-        File.WriteAllText(_pluginDll, "new build");
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        File.Copy(typeof(FactAttribute).Assembly.Location, installed);
 
         // Like a running game: open, renamable, not overwritable
         using (new FileStream(installed, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
         {
-            _service.IsPluginCurrent(_installation).Should().BeFalse();
-            _service.UpdatePlugin(_installation);
+            _service.RefreshPlugin(_installation).Should().BeTrue();
         }
 
-        File.ReadAllText(installed).Should().Be("new build");
+        PluginBuildId.Of(installed).Should().Be(PluginBuildId.Of(_pluginDll));
         File.Exists(installed + ".old-locked").Should().BeTrue();
-    }
-
-    [Fact]
-    public void NoPluginInstalled_IsNotCurrent()
-    {
-        _service.IsPluginCurrent(_installation).Should().BeFalse();
     }
 
     [Fact]
@@ -161,6 +142,50 @@ public sealed class PluginInstallerIntegrationTests : IDisposable
         File.Exists(Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll.placeholder")).Should().BeFalse();
         File.Exists(Path.Combine(_gamePath, "BepInEx", "config", "BepInEx.cfg")).Should().BeFalse();
     }
+
+    [Fact]
+    public void RefreshPlugin_PutsTheShippedBuildInPlaceOfAnOlderOne()
+    {
+        // Two real assemblies stand for two plugin builds
+        File.Copy(typeof(PluginBuildId).Assembly.Location, _pluginDll, overwrite: true);
+        var installed = Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        File.Copy(typeof(FactAttribute).Assembly.Location, installed);
+
+        _service.RefreshPlugin(_installation).Should().BeTrue();
+
+        PluginBuildId.Of(installed).Should().NotBeNull().And.Be(PluginBuildId.Of(_pluginDll));
+    }
+
+    [Fact]
+    public void RefreshPlugin_LeavesTheSameBuildAlone()
+    {
+        File.Copy(typeof(PluginBuildId).Assembly.Location, _pluginDll, overwrite: true);
+        var installed = Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        File.Copy(_pluginDll, installed);
+
+        _service.RefreshPlugin(_installation).Should().BeFalse();
+    }
+
+    [Fact]
+    public void RefreshPlugin_DoesNothingWhereThePluginIsNotInstalled()
+    {
+        File.Copy(typeof(PluginBuildId).Assembly.Location, _pluginDll, overwrite: true);
+
+        _service.RefreshPlugin(_installation).Should().BeFalse();
+
+        File.Exists(Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll")).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("a", "a", false)]
+    [InlineData("A", "a", false)]
+    [InlineData("old", "new", true)]
+    [InlineData(null, "new", true)] // a plugin from before build ids
+    [InlineData("old", null, false)] // the shipped build is unknown
+    public void PluginBuildId_IsOutdated(string? reported, string? bundled, bool outdated) =>
+        PluginBuildId.IsOutdated(reported, bundled).Should().Be(outdated);
 
     [Fact]
     public async Task InstallState_IsInstalled_AfterRealInstall()

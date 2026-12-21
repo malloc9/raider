@@ -16,6 +16,8 @@ public sealed class PluginServer
 {
     private const int MaxBindAttempts = 10;
 
+    private static readonly string PluginBuild = typeof(PluginServer).Assembly.ManifestModule.ModuleVersionId.ToString();
+
     private readonly string _token;
     private readonly ManualLogSource _log;
     private readonly Func<HttpListenerContext, Task> _handleOtherRequest;
@@ -139,7 +141,7 @@ public sealed class PluginServer
 
             if (request.HttpMethod == "GET" && request.Url?.AbsolutePath == "/raider/health")
             {
-                await HandleHealthAsync(response);
+                await HandleHealthAsync(response, request.QueryString["battle"] == "1");
             }
             else
             {
@@ -165,7 +167,7 @@ public sealed class PluginServer
         return !string.IsNullOrEmpty(providedToken) && providedToken == _token;
     }
 
-    private async Task HandleHealthAsync(HttpListenerResponse response)
+    private async Task HandleHealthAsync(HttpListenerResponse response, bool askBattle)
     {
         var userId = GameAccess.GetUserId();
         string? playerName = null;
@@ -181,11 +183,35 @@ public sealed class PluginServer
             }
         }
 
+        // Whether a battle holds the game: asked only on request (?battle=1, before a Chore; it walks the open views),
+        // when the game can act and its frame loop is running, and briefly, so a frozen game never holds up the health
+        // check. Null when it was not asked or could not be told.
+        bool? inBattle = null;
+        if (askBattle && userId != null && MainThread.UnavailableReason == null && MainThread.SinceLastFrame < TimeSpan.FromSeconds(2))
+        {
+            try
+            {
+                inBattle = await MainThread.RunAsync(Screens.InBattle, TimeSpan.FromSeconds(2));
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"Could not tell whether a battle is on: {ex.GetBaseException().Message}");
+            }
+        }
+
         var health = new
         {
+            // Null when the plugin can act in the game; why it cannot otherwise (such as a build without interop)
+            cannotActReason = MainThread.UnavailableReason,
+            // How long since the game last ran a frame; a large value means it is frozen or still loading
+            sinceLastFrameMs = MainThread.SinceLastFrame is { } since ? (long?)since.TotalMilliseconds : null,
+            inBattle,
             isInGame = userId != null,
             gameBuild = GameAccess.GetGameBuild(),
             pluginVersion = PluginInfo.PLUGIN_VERSION,
+            // This build's module version id: Raider compares it with the build it ships to spot a game still running
+            // an older plugin (the game loads the plugin only when it starts)
+            pluginBuild = PluginBuild,
             // Who is logged in to this Instance; Raider keys Accounts by this id
             userId = userId?.ToString(),
             playerName

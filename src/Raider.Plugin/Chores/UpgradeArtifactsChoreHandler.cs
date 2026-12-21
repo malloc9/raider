@@ -5,22 +5,24 @@ using Raider.Plugin.Game;
 using static Raider.Plugin.Game.Il2CppReflection;
 
 /// <summary>
-/// Upgrade artifacts, a step of Do Daily quests: when today's Daily quests ask for artifact upgrades
-/// (UpgradeArtifacts) and the quest is still open, upgrades an artifact no champion wears, one level at a time,
-/// until the quest is completed; then, when an open Advanced quest asks for accessory upgrade attempts
+/// Upgrade artifacts, a step of Do Daily quests: when today's Daily quests ask for an artifact upgraded to a level
+/// (UpgradeArtifactsToSpecificLevel, the level in the quest's filter) and the quest is still open, upgrades an
+/// artifact no champion wears, one level at a time, until it reaches that level, and another while the quest wants
+/// more; then, when they ask for artifact upgrades (UpgradeArtifacts), upgrades one until that quest is completed;
+/// then, when an open Advanced quest asks for accessory upgrade attempts
 /// (<see cref="AdvancedQuests.AccessoryUpgradeQuests"/>), does the same with an accessory no champion wears. At most
-/// 10 upgrades a Run in all. Upgrades cost silver (an upgrade can fail and still cost it, as in the game).
+/// 10 upgrades a Run in all, or 20 while working on the to-level quest. Upgrades cost silver (an upgrade can fail
+/// and still cost it, as in the game).
 /// <para>
-/// Which artifact: one in the inventory that no champion wears (<c>Free()</c>), not an accessory (or only an
-/// accessory, for the Advanced quest), below the maximum level (16): the lowest rank first, then the lowest rarity, then the lowest level, so the upgrades are as cheap as
-/// they come. The same artifact is upgraded again while it can be.
+/// Which artifact: see <see cref="ArtifactUpgradePlanner"/>. Always one in the inventory that no champion wears
+/// (<c>Free()</c>), the cheapest first; the same one is upgraded again while it can be.
 /// </para>
 /// <para>
 /// Game side: <c>UserWrapper.Artifacts</c> (EquipmentWrapper): <c>Free()</c> lists unworn artifacts (Artifact:
 /// <c>Id</c>, <c>Level</c>, <c>RankId</c>, <c>RarityId</c>, <c>IsArtifact</c>), <c>Location(id)</c> where it is.
 /// <c>UpgradeArtifactCmd(UpgradeArtifactRequestDto { ArtifactId, ArtifactLocation })</c> upgrades it by one level.
 /// </para>
-/// <para>Parameters: <c>dryRun</c>, <c>maxUpgrades</c> (default 10).</para>
+/// <para>Parameters: <c>dryRun</c>, <c>maxUpgrades</c> (default 10), <c>maxLevelUpgrades</c> (default 20).</para>
 /// </summary>
 internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
 {
@@ -29,8 +31,9 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
     private const string RequestType = "SharedModel.Meta.Artifacts.Dtos.UpgradeArtifactRequestDto";
     private const string ResourceTypeIdName = "SharedModel.Meta.Account.ResourceTypeId";
     private const string QuestKind = "UpgradeArtifacts";
-    private const int MaxLevel = 16;
+    private const int MaxLevel = ArtifactUpgradePlanner.MaxLevel;
     private const int DefaultMaxUpgrades = 10;
+    private const int DefaultMaxLevelUpgrades = 20;
 
     public async Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters)
     {
@@ -55,6 +58,7 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
             }
 
             var maxUpgrades = Number(parameters, "maxUpgrades") ?? DefaultMaxUpgrades;
+            var maxLevelUpgrades = Number(parameters, "maxLevelUpgrades") ?? DefaultMaxLevelUpgrades;
             var artifactId = plan.Artifact!.Id;
             var silverBefore = plan.Silver;
             var upgrades = new List<string>();
@@ -68,9 +72,11 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
                     break;
                 }
 
-                if (upgrades.Count >= maxUpgrades)
+                // Reaching a quest's level can take more upgrades than the other quests are allowed
+                var allowed = now.Goal == UpgradeGoal.ToLevel ? maxLevelUpgrades : maxUpgrades;
+                if (upgrades.Count >= allowed)
                 {
-                    stopped = $"made the {maxUpgrades} upgrade(s) allowed";
+                    stopped = $"made the {allowed} upgrade(s) allowed";
                     break;
                 }
 
@@ -124,37 +130,44 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
     private static PlanInfo Plan(int? keepId)
     {
         var userWrapper = GameAccess.GetUserWrapper() ?? throw new GameStateException("no logged-in player state");
-        var quest = DoDailyQuestsChoreHandler.Today(userWrapper)
-            .FirstOrDefault(q => q.Kind == QuestKind && q.State is "New" or "Active");
-        // The Daily artifact quest first; the Advanced accessory quest once it is done
-        var accessoryQuest = quest == null ? AdvancedQuests.AccessoryUpgradeQuests(userWrapper).FirstOrDefault() : null;
-        if (quest == null && accessoryQuest == null)
-        {
-            return new PlanInfo { Nothing = "NoUpgradeQuest" };
-        }
+        var today = DoDailyQuestsChoreHandler.Today(userWrapper).Where(q => q.State is "New" or "Active").ToList();
+        // A to-level quest whose level the game does not say is left alone (Do Daily quests lists it as open)
+        var toLevel = today.FirstOrDefault(q => q.Kind == DailyQuestCatalog.UpgradeArtifactToLevel && q.ArtifactLevel != null);
+        var upgrades = today.FirstOrDefault(q => q.Kind == QuestKind);
+        // The Daily artifact quests first; the Advanced accessory quest once they are done
+        var accessoryQuest = toLevel == null && upgrades == null
+            ? AdvancedQuests.AccessoryUpgradeQuests(userWrapper).FirstOrDefault()
+            : null;
 
-        var wantArtifact = quest != null;
-        var candidates = Items(Call(GetRequired(userWrapper, "Artifacts"), "Free"))
-            .Where(a => Convert.ToBoolean(Get(a, "IsArtifact")) == wantArtifact)
+        var free = Items(Call(GetRequired(userWrapper, "Artifacts"), "Free"))
             .Select(a => new ArtifactInfo(
                 Convert.ToInt32(Get(a, "Id")),
+                Convert.ToBoolean(Get(a, "IsArtifact")),
                 Get(a, "KindId")?.ToString() ?? "?",
                 Convert.ToInt32(Get(a, "RankId")),
                 Get(a, "RarityId")?.ToString() ?? "?",
                 Convert.ToInt32(Get(a, "RarityId")),
                 Convert.ToInt32(Get(a, "Level"))))
-            .Where(a => a.Level < MaxLevel)
             .ToList();
-        var artifact = candidates.FirstOrDefault(a => a.Id == keepId)
-            ?? candidates.OrderBy(a => a.Rank).ThenBy(a => a.RarityValue).ThenBy(a => a.Level).ThenBy(a => a.Id).FirstOrDefault();
+        var choice = ArtifactUpgradePlanner.Choose(
+            new UpgradeQuests(toLevel?.ArtifactLevel, upgrades != null, accessoryQuest != null),
+            free.Select(a => a.Candidate), keepId);
+        if (choice.Goal == null)
+        {
+            return new PlanInfo { Nothing = choice.Nothing, FreeArtifacts = free.Count };
+        }
+
         return new PlanInfo
         {
-            Nothing = artifact == null ? (wantArtifact ? "NoFreeArtifact" : "NoFreeAccessory") : null,
-            Quest = quest != null
-                ? $"Daily: {quest.Progress}/{quest.Needed}"
-                : $"Advanced, accessory upgrades: {accessoryQuest!.Collected}/{accessoryQuest.Required}",
-            Artifact = artifact,
-            FreeArtifacts = candidates.Count,
+            Goal = choice.Goal,
+            Quest = choice.Goal switch
+            {
+                UpgradeGoal.ToLevel => $"Daily, an artifact to level {toLevel!.ArtifactLevel}: {toLevel.Progress}/{toLevel.Needed}",
+                UpgradeGoal.Upgrades => $"Daily, artifact upgrades: {upgrades!.Progress}/{upgrades.Needed}",
+                _ => $"Advanced, accessory upgrades: {accessoryQuest!.Collected}/{accessoryQuest.Required}"
+            },
+            Artifact = free.First(a => a.Id == choice.Artifact!.Id),
+            FreeArtifacts = free.Count,
             Silver = Silver()
         };
     }
@@ -215,6 +228,7 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
     private sealed class PlanInfo
     {
         public string? Nothing { get; init; }
+        public UpgradeGoal? Goal { get; init; }
         public string? Quest { get; init; }
         public ArtifactInfo? Artifact { get; init; }
         public string? ArtifactName => Artifact?.ToString();
@@ -222,8 +236,10 @@ internal sealed class UpgradeArtifactsChoreHandler : IChoreHandler
         public long Silver { get; init; }
     }
 
-    private sealed record ArtifactInfo(int Id, string Kind, int Rank, string Rarity, int RarityValue, int Level)
+    private sealed record ArtifactInfo(int Id, bool IsArtifact, string Kind, int Rank, string Rarity, int RarityValue, int Level)
     {
+        public UpgradeCandidate Candidate => new(Id, IsArtifact, Rank, RarityValue, Level);
+
         public override string ToString() => $"{Rank}-star {Rarity} {Kind} #{Id} (level {Level})";
     }
 }

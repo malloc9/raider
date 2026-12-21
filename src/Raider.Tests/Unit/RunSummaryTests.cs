@@ -13,6 +13,21 @@ using FluentAssertions;
 /// </summary>
 public sealed class RunSummaryTests
 {
+    [Fact]
+    public void Running_NamesTheChore_AndItsPlace() =>
+        RunSummary.Running(new RunProgress(TestDataBuilder.CreateChore("ff", "Play Faction Wars", ChoreType.PlayFactionWars), 12, 18))
+            .Should().Be("▶ Play Faction Wars (12 of 18)");
+
+    [Fact]
+    public void Waiting_SaysUntilWhen_InLocalTime_AndForWhichChore()
+    {
+        var until = new DateTimeOffset(2026, 12, 21, 20, 47, 0, TimeSpan.Zero);
+        var chore = TestDataBuilder.CreateChore("tag-team", "Play Tag Team Arena", ChoreType.PlayTagTeamArena);
+
+        RunSummary.Running(new RunProgress(chore, 12, 13, until))
+            .Should().Be($"⏸ Waiting until {until.ToLocalTime():HH:mm} for Play Tag Team Arena's next pass (12 of 13)");
+    }
+
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 
     private static ChoreResult Done(string name, object? data = null) =>
@@ -80,5 +95,31 @@ public sealed class RunSummaryTests
     public void ResourceName_IsReadable(string gameName, string shown)
     {
         RunSummary.ResourceName(gameName).Should().Be(shown);
+    }
+
+    [Fact]
+    public void ABrokenOffRun_SaysWhyFirst_AndInItsHeadline()
+    {
+        var run = new Run("run", TestDataBuilder.CreateAccount(), GameBuild.Unknown, GameBuild.Unknown,
+            new[] { Done("Claim Playtime rewards") }, Now, Now, "logs", RunStatus.Aborted,
+            "Raid stopped answering (the game closed or crashed); 4 Chore(s) not run, from Play Campaign on");
+
+        var lines = RunSummary.Lines(run);
+        lines[0].Kind.Should().Be(RunResultKind.Aborted);
+        lines[0].Detail.Should().Contain("stopped answering");
+        RunSummary.Headline(run).Should().StartWith("broke off");
+    }
+
+    [Fact]
+    public void AClaimTheServerRefused_ShowsAsAProblem_NotAFailure()
+    {
+        var line = RunSummary.Line(Done("Claim Arena rewards", new
+        {
+            outcome = "Refused",
+            refused = new[] { new { item = new { league = "SilverI" }, reason = "the game server rejected ClaimLastLeagueRewardCmd" } }
+        }));
+
+        line.Kind.Should().Be(RunResultKind.Problems);
+        line.Detail.Should().StartWith("nothing taken: refused by the game server");
     }
 }

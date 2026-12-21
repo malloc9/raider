@@ -41,6 +41,7 @@ public sealed class UpgradeArtifactsChoreTests
     [Theory]
     [InlineData("NoUpgradeQuest")]
     [InlineData("NoFreeArtifact")]
+    [InlineData("NoFreeArtifactBelowLevel")]
     public async Task UpgradeArtifacts_NothingToOpen_IsSuccess(string reason)
     {
         var account = TestDataBuilder.CreateAccount(routine: TestDataBuilder.CreateRoutine(_chore));

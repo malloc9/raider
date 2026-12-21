@@ -50,6 +50,14 @@ internal static class Screens
 #endif
     }
 
+    /// <summary>
+    /// Whether a battle is going on or its result screen is open (main thread): the battle HUD, or any of the game's
+    /// BattleFinish dialogs. Chores that fight only start from outside a battle.
+    /// </summary>
+    public static bool InBattle() =>
+        Active().Any(v => v.ContextType == "ECS.ViewModel.BattleHUDContext"
+                          || v.ContextType.StartsWith("Client.ViewModel.Contextes.BattleFinishDialog.", StringComparison.Ordinal));
+
     /// <summary>The first open context whose class is <paramref name="fullTypeName"/>, or null.</summary>
     public static object? Find(List<OpenView> open, string fullTypeName) =>
         open.FirstOrDefault(v => v.ContextType == fullTypeName)?.Context;

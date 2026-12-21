@@ -14,7 +14,7 @@ public sealed class PluginRepairTests
     {
         _detection.Setup(d => d.FindGameInstallationAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_game);
         _installer.Setup(i => i.GetOrCreateTokenAsync(_game, It.IsAny<CancellationToken>())).ReturnsAsync("new-token");
-        _installer.Setup(i => i.IsPluginCurrent(_game)).Returns(true);
+        _installer.Setup(i => i.RefreshPlugin(_game)).Returns(false);
     }
 
     private PluginRepair Repair() => new(_detection.Object, _installer.Object, () => _now);
@@ -91,12 +91,12 @@ public sealed class PluginRepairTests
     public async Task InstalledPluginOfAnotherBuild_IsReplaced_BepInExLeftAlone()
     {
         Installed(PluginInstallState.Installed);
-        _installer.Setup(i => i.IsPluginCurrent(_game)).Returns(false);
+        _installer.Setup(i => i.RefreshPlugin(_game)).Returns(true);
 
         var result = await Repair().EnsureInstalledAsync();
 
         result.Outcome.Should().Be(PluginRepairOutcome.PluginUpdated);
-        _installer.Verify(i => i.UpdatePlugin(_game), Times.Once);
+        _installer.Verify(i => i.RefreshPlugin(_game), Times.Once);
         _installer.Verify(i => i.InstallAsync(It.IsAny<GameInstallation>(), It.IsAny<string>(), It.IsAny<IProgress<string>?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -105,8 +105,9 @@ public sealed class PluginRepairTests
     {
         Installed(PluginInstallState.Installed);
 
-        await Repair().EnsureInstalledAsync();
+        var result = await Repair().EnsureInstalledAsync();
 
-        _installer.Verify(i => i.UpdatePlugin(It.IsAny<GameInstallation>()), Times.Never);
+        // RefreshPlugin answers whether it replaced anything: the same build is left alone
+        result.Outcome.Should().Be(PluginRepairOutcome.AlreadyInstalled);
     }
 }

@@ -270,6 +270,13 @@
                                                             <Setter TargetName="LineText" Property="FontWeight" Value="SemiBold" />
                                                             <Setter TargetName="Symbol" Property="Foreground" Value="#A4262C" />
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:RunResultKind.Aborted}">
+                                                            <Setter TargetName="Line" Property="Background" Value="#FDE7E9" />
+                                                            <Setter TargetName="Line" Property="BorderBrush" Value="#A4262C" />
+                                                            <Setter TargetName="LineText" Property="Foreground" Value="#A4262C" />
+                                                            <Setter TargetName="LineText" Property="FontWeight" Value="SemiBold" />
+                                                            <Setter TargetName="Symbol" Property="Foreground" Value="#A4262C" />
+                                                        </DataTrigger>
                                                         <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:RunResultKind.Problems}">
                                                             <Setter TargetName="Line" Property="Background" Value="#FFF4CE" />
                                                             <Setter TargetName="Line" Property="BorderBrush" Value="#D47500" />

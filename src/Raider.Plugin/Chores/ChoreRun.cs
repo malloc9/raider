@@ -7,13 +7,16 @@ using Raider.Plugin.Game;
 
 /// <summary>
 /// One game command a Chore plans to issue, with what it is for (reported back to Raider).
+/// <see cref="KnownRejection"/>, when set, says the game server is known to refuse this command at times though the
+/// game shows it ready: a refusal is then reported as a problem (<c>refused</c>) and does not fail the Chore.
 /// </summary>
 internal sealed record PlannedCommand(
     string CommandType,
     object?[] Args,
     object Item,
     Func<string?>? Precheck = null,
-    int Gems = 0);
+    int Gems = 0,
+    string? KnownRejection = null);
 
 /// <summary>
 /// The shared shape of every Chore: read the player's state on the main thread, plan the game's own commands, then
@@ -96,6 +99,7 @@ internal static class ChoreRun
             var failed = new List<Unfinished>();
             var skipped = new List<Unfinished>();
             var unconfirmed = new List<Unfinished>();
+            var refused = new List<Unfinished>();
             var notAttempted = 0;
             foreach (var command in chorePlan.Commands)
             {
@@ -118,6 +122,9 @@ internal static class ChoreRun
                     case CommandStatus.Unconfirmed:
                         unconfirmed.Add(new Unfinished(command.Item, result.Error));
                         break;
+                    case CommandStatus.Failed when result.ByServer && command.KnownRejection != null:
+                        refused.Add(new Unfinished(command.Item, $"{result.Error}; {command.KnownRejection}"));
+                        break;
                     default:
                         failed.Add(new Unfinished(command.Item, result.Error));
                         break;
@@ -125,7 +132,7 @@ internal static class ChoreRun
             }
 
             log.LogInfo($"{choreName}: {done.Count} done, {failed.Count} failed, {unconfirmed.Count} unconfirmed, " +
-                        $"{skipped.Count} skipped, {notAttempted} left for next time");
+                        $"{skipped.Count} skipped, {refused.Count} refused as known, {notAttempted} left for next time");
 
             if (done.Count == 0 && failed.Count > 0)
             {
@@ -142,6 +149,19 @@ internal static class ChoreRun
             if (done.Count == 0 && notAttempted > 0)
             {
                 return Fail(log, choreName, $"Ran out of time before starting any of {notAttempted} command(s)");
+            }
+
+            if (done.Count == 0 && refused.Count > 0)
+            {
+                // Only commands the server is known to refuse: worth seeing, but not a failure every Run
+                return new ChoreHandlerResult(true, null, new
+                {
+                    outcome = "Refused",
+                    refused,
+                    skipped,
+                    gemsCollected = 0,
+                    details = chorePlan.Details
+                });
             }
 
             if (done.Count == 0)
@@ -162,6 +182,7 @@ internal static class ChoreRun
                 failed,
                 unconfirmed,
                 skipped,
+                refused,
                 notAttempted,
                 gemsCollected = done.Sum(c => c.Gems),
                 // What the plan saw, such as a Claim Chore's unreadable sources, is kept when something was done too

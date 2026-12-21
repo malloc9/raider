@@ -52,16 +52,12 @@ public sealed class PluginRepair
             if (await _installer.GetInstallStateAsync(game, cancellationToken) != PluginInstallState.NotInstalled)
             {
                 _failedAt = null;
-                if (_installer.IsPluginCurrent(game))
-                {
-                    return new PluginRepairResult(PluginRepairOutcome.AlreadyInstalled, Game: game);
-                }
 
                 // Raider was rebuilt since the plugin was installed (or the installed one was built without Raid's
                 // interop, before Raid regenerated it): put this build in, BepInEx stays
-                progress?.Report("Updating the plugin in the game folder to this Raider's build...");
-                _installer.UpdatePlugin(game);
-                return new PluginRepairResult(PluginRepairOutcome.PluginUpdated, Game: game);
+                return _installer.RefreshPlugin(game)
+                    ? new PluginRepairResult(PluginRepairOutcome.PluginUpdated, Game: game)
+                    : new PluginRepairResult(PluginRepairOutcome.AlreadyInstalled, Game: game);
             }
 
             if (!retryNow && _failedAt is { } failedAt && _now() - failedAt < RetryAfterFailure)

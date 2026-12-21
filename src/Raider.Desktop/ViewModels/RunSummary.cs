@@ -22,6 +22,9 @@ public enum RunResultKind
 
     /// <summary>■ The Run was stopped by the player.</summary>
     Stopped,
+
+    /// <summary>✗ The Run broke off: its Instance closed, froze or could not act.</summary>
+    Aborted,
 }
 
 /// <summary>One line of a Run's results: the Chore and what came of it.</summary>
@@ -29,7 +32,7 @@ public sealed record RunResultLine(RunResultKind Kind, string Chore, string Deta
 {
     public string Symbol => Kind switch
     {
-        RunResultKind.Failed => "✗",
+        RunResultKind.Failed or RunResultKind.Aborted => "✗",
         RunResultKind.Problems => "⚠",
         RunResultKind.Done => "✓",
         RunResultKind.NothingToDo => "–",
@@ -62,6 +65,11 @@ internal static class RunSummary
         {
             ordered.Add(new RunResultLine(RunResultKind.Stopped, run.StatusMessage ?? "Stopped", "stopped by you"));
         }
+        else if (run.Status == RunStatus.Aborted)
+        {
+            // First: it is why the rest of the Routine did not get done
+            ordered.Insert(0, new RunResultLine(RunResultKind.Aborted, "Run broke off", run.StatusMessage ?? "the Instance could not go on"));
+        }
 
         return ordered;
     }
@@ -78,12 +86,17 @@ internal static class RunSummary
         if (Count(RunResultKind.Done) is > 0 and var done) parts.Add($"{done} done");
         if (Count(RunResultKind.NothingToDo) is > 0 and var nothing) parts.Add($"{nothing} nothing to do");
         if (run.Status == RunStatus.Stopped) parts.Add("stopped");
+        if (run.Status == RunStatus.Aborted) parts.Insert(0, "broke off");
         return parts.Count == 0 ? "No Chores ran" : string.Join(" · ", parts);
     }
 
-    /// <summary>The Chore a Run is on, while it runs: "▶ Play Faction Wars (12 of 18)".</summary>
-    public static string Running(RunProgress progress) =>
-        $"▶ {progress.Chore.Name} ({progress.Number} of {progress.Count})";
+    /// <summary>
+    /// The Chore a Run is on, while it runs: "▶ Play Faction Wars (12 of 18)"; or, while it waits to run one again,
+    /// "⏸ Waiting until 21:47 for Play Tag Team Arena's next pass (12 of 13)" (local time).
+    /// </summary>
+    public static string Running(RunProgress progress) => progress.WaitingUntil is { } until
+        ? $"⏸ Waiting until {until.ToLocalTime():HH:mm} for {progress.Chore.Name}'s next pass ({progress.Number} of {progress.Count})"
+        : $"▶ {progress.Chore.Name} ({progress.Number} of {progress.Count})";
 
     /// <summary>✓ done, ⚠ done with problems (every one listed), – nothing to do (with the plugin's reason), or ✗ failed.</summary>
     public static RunResultLine Line(ChoreResult result)
@@ -98,6 +111,9 @@ internal static class RunSummary
             return new RunResultLine(RunResultKind.NothingToDo, chore, $"nothing to do{(reason != null ? $" ({reason})" : "")}");
 
         var problems = ChoreProblems.Of(result);
+        if (outcome == "Refused")
+            return new RunResultLine(RunResultKind.Problems, chore, $"nothing taken: {string.Join("; ", problems)}");
+
         if (problems.Count == 0)
             return new RunResultLine(RunResultKind.Done, chore, "done");
 

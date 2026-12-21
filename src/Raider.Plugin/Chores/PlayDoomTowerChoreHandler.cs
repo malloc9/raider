@@ -15,6 +15,11 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// (HeroesSelectionDoomTowerDialogContext with its own State), the result BattleFinishDoomTowerDialogContext. Floors
 /// of a rotation that is not open now are passed over.
 /// </para>
+/// <para>
+/// A boss battle still going after the time limit is given up (pause, give up) as too strong for the team for now,
+/// and the Chore goes on with the next boss (such as Normal after Hard) instead of failing with the battle left
+/// running.
+/// </para>
 /// </summary>
 internal sealed class PlayDoomTowerChoreHandler : SpendKeysChoreHandler
 {
@@ -29,6 +34,7 @@ internal sealed class PlayDoomTowerChoreHandler : SpendKeysChoreHandler
     protected override string ResultDialogType => ViewModelNamespace + "BattleFinishDialog.BattleFinishDoomTowerDialogContext";
     protected override string NoStageReason => "NoDoomTowerBossBeaten";
     protected override string NoKeysReason => "NoSilverKeysLeft";
+    protected override bool GivesUpSlowBattles => true;
 
     protected override List<StageInfo> StagesToPlay(object userWrapper, List<string> errors)
     {

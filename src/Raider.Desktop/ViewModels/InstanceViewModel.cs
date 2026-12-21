@@ -56,6 +56,10 @@ public sealed partial class InstanceViewModel : ObservableObject
     [ObservableProperty]
     private string _subtitle = string.Empty;
 
+    /// <summary>The game runs an older plugin build than Raider ships; a restart of the game loads the new one.</summary>
+    [ObservableProperty]
+    private bool _runsOutdatedPlugin;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateDisplay), nameof(CanRunNow), nameof(IsRunning), nameof(IsNotRunning))]
     [NotifyCanExecuteChangedFor(nameof(RunNowCommand), nameof(StopCommand))]
@@ -143,9 +147,11 @@ public sealed partial class InstanceViewModel : ObservableObject
         AccountName = instance.AccountId == null
             ? (instance.GameUserId == null ? "Not logged in" : "Unknown player")
             : instance.PlayerName ?? "Logged in";
-        Subtitle = instance.GameUserId == null
+        RunsOutdatedPlugin = instance.RunsOutdatedPlugin;
+        Subtitle = (instance.GameUserId == null
             ? $"pid {ProcessId}"
-            : $"pid {ProcessId} · user {instance.GameUserId}";
+            : $"pid {ProcessId} · user {instance.GameUserId}")
+            + (instance.RunsOutdatedPlugin ? " · old plugin build, restart Raid" : string.Empty);
     }
 
     /// <summary>Shows the linked Account's current name (it can be renamed in the Accounts panel).</summary>
@@ -213,7 +219,7 @@ public sealed partial class InstanceViewModel : ObservableObject
             LastRunStatus = run.Status;
             State = run.Status == RunStatus.Stopped
                 ? InstanceState.Idle
-                : run.HasFailures ? InstanceState.Failed : InstanceState.DoneToday;
+                : run.HasFailures || run.Status == RunStatus.Aborted ? InstanceState.Failed : InstanceState.DoneToday;
             LastRunMessage = RunSummary.Headline(run);
             ShowResults(run);
         }

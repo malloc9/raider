@@ -44,11 +44,20 @@ public enum RunStatus
     /// Stopped on request before every Chore was attempted: the Chores that finished keep their results, the one
     /// running when the Run was stopped is not recorded, and the rest never ran.
     /// </summary>
-    Stopped
+    Stopped,
+
+    /// <summary>
+    /// Broken off because the Instance could not go on: it closed or crashed, its game froze, nobody was logged in, or
+    /// its plugin cannot act in the game. <see cref="Run.StatusMessage"/> says which. The Chores that finished keep
+    /// their results; the rest never ran (they are not recorded as failed, as nothing was wrong with them).
+    /// </summary>
+    Aborted
 }
 
 /// <summary>
 /// Where a Run is: the Chore that has just started and its place in the Run's order (<paramref name="Number"/> of
-/// <paramref name="Count"/>, counting from 1).
+/// <paramref name="Count"/>, counting from 1). With <paramref name="WaitingUntil"/>, the Run has nothing else to do and
+/// waits until then to run <paramref name="Chore"/> again (see <see cref="Raider.Core.Ports.ChoreExecutionResult.ComeBackIn"/>);
+/// <paramref name="Number"/> is then the last Chore that ran.
 /// </summary>
-public sealed record RunProgress(Chore Chore, int Number, int Count);
+public sealed record RunProgress(Chore Chore, int Number, int Count, DateTimeOffset? WaitingUntil = null);

@@ -86,6 +86,24 @@ public sealed class PluginInstallerService : IPluginInstallerService
         }
     }
 
+    /// <inheritdoc />
+    public bool RefreshPlugin(GameInstallation gameInstallation)
+    {
+        var pluginsPath = Path.Combine(gameInstallation.GamePath, "BepInEx", "plugins");
+        var installed = Path.Combine(pluginsPath, PluginDllName);
+        if (!File.Exists(installed) || !File.Exists(_pluginDllPath))
+            return false;
+
+        var shipped = PluginBuildId.Of(_pluginDllPath);
+        if (shipped == null || shipped == PluginBuildId.Of(installed))
+            return false;
+
+        DeleteOldPluginBuilds(pluginsPath);
+        ReplacePluginDll(_pluginDllPath, pluginsPath);
+        _logger.LogInformation("Replaced the plugin in {PluginsPath} with build {Build}", pluginsPath, shipped);
+        return true;
+    }
+
     public Task<PluginInstallState> GetInstallStateAsync(
         GameInstallation gameInstallation,
         CancellationToken cancellationToken = default)
@@ -146,38 +164,6 @@ public sealed class PluginInstallerService : IPluginInstallerService
         var newToken = GenerateToken();
         await WriteTokenAsync(gameInstallation.GamePath, newToken, cancellationToken);
         return newToken;
-    }
-
-    public bool IsPluginCurrent(GameInstallation gameInstallation)
-    {
-        var installed = Path.Combine(gameInstallation.GamePath, "BepInEx", "plugins", PluginDllName);
-        if (!File.Exists(_pluginDllPath) || !File.Exists(installed))
-        {
-            return false;
-        }
-
-        return HashOf(installed).SequenceEqual(HashOf(_pluginDllPath));
-    }
-
-    public void UpdatePlugin(GameInstallation gameInstallation)
-    {
-        if (!File.Exists(_pluginDllPath))
-        {
-            throw new FileNotFoundException($"Raider plugin not found at {_pluginDllPath}; rebuild or reinstall Raider");
-        }
-
-        var pluginsPath = Path.Combine(gameInstallation.GamePath, "BepInEx", "plugins");
-        Directory.CreateDirectory(pluginsPath);
-        DeleteOldPluginBuilds(pluginsPath);
-        ReplacePluginDll(_pluginDllPath, pluginsPath);
-        _logger.LogInformation("Plugin updated in {Path}", pluginsPath);
-    }
-
-    private static byte[] HashOf(string path)
-    {
-        // Shared read: the game has its loaded plugin open
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return SHA256.HashData(stream);
     }
 
     /// <summary>

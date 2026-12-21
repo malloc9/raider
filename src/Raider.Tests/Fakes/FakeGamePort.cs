@@ -23,6 +23,12 @@ public sealed class FakeGamePort : IGamePort
     /// </summary>
     public void SetChoreResult(Chore chore, ChoreExecutionResult result) => _choreResults[chore] = result;
 
+    private readonly Dictionary<Chore, Queue<ChoreExecutionResult>> _choreResultSequences = new();
+
+    /// <summary>The results of <paramref name="chore"/>'s next runs, in turn; after them, its SetChoreResult one.</summary>
+    public void SetChoreResultSequence(Chore chore, params ChoreExecutionResult[] results) =>
+        _choreResultSequences[chore] = new Queue<ChoreExecutionResult>(results);
+
     private readonly Dictionary<Chore, Exception> _choreExceptions = new();
 
     /// <summary>Makes executing <paramref name="chore"/> throw, like a broken connection would.</summary>
@@ -81,6 +87,11 @@ public sealed class FakeGamePort : IGamePort
             throw exception;
         }
 
+        if (_choreResultSequences.TryGetValue(chore, out var sequence) && sequence.TryDequeue(out var next))
+        {
+            return Task.FromResult(next);
+        }
+
         if (_choreResults.TryGetValue(chore, out var result))
         {
             return Task.FromResult(result);
@@ -95,4 +106,26 @@ public sealed class FakeGamePort : IGamePort
 
     public Task<string> GetPluginLogExcerptAsync(int maxLines, CancellationToken cancellationToken = default)
         => Task.FromResult(_pluginLogExcerpt);
+
+    private InstanceStatus? _status = new(IsInGame: true);
+    private readonly Queue<InstanceStatus?> _statusSequence = new();
+
+    /// <summary>The Instance status to answer with from now on; null for an Instance that does not answer.</summary>
+    public void SetInstanceStatus(InstanceStatus? status) => _status = status;
+
+    /// <summary>Statuses to answer with one per call, in order, before falling back to <see cref="SetInstanceStatus"/>'s.</summary>
+    public void SetInstanceStatusSequence(params InstanceStatus?[] statuses)
+    {
+        foreach (var status in statuses)
+            _statusSequence.Enqueue(status);
+    }
+
+    /// <summary>How many times the Instance's status was asked for.</summary>
+    public int StatusChecks { get; private set; }
+
+    public Task<InstanceStatus?> GetInstanceStatusAsync(CancellationToken cancellationToken = default)
+    {
+        StatusChecks++;
+        return Task.FromResult(_statusSequence.TryDequeue(out var status) ? status : _status);
+    }
 }
