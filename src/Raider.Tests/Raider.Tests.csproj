@@ -22,6 +22,7 @@
     <Compile Include="..\Raider.Plugin\Chores\GiveUpStep.cs" Link="Plugin\GiveUpStep.cs" />
     <Compile Include="..\Raider.Plugin\Chores\StartPriceCheck.cs" Link="Plugin\StartPriceCheck.cs" />
     <Compile Include="..\Raider.Plugin\Chores\TagTeamRounds.cs" Link="Plugin\TagTeamRounds.cs" />
+    <Compile Include="..\Raider.Plugin\Chores\LeagueRewardPlan.cs" Link="Plugin\LeagueRewardPlan.cs" />
     <Compile Include="..\Raider.Desktop\ViewModels\RunSummary.cs" Link="Desktop\RunSummary.cs" />
   </ItemGroup>
 
