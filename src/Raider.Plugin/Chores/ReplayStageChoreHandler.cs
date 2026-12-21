@@ -24,7 +24,9 @@ using static Raider.Plugin.Game.Il2CppReflection;
 /// the stage (as a quest's Go button does), the last team already in place. <c>StartBattleClick()</c> starts the
 /// battle (the HUD's Auto is switched on), and the result is <see cref="ResultDialogType"/>;
 /// <c>OnQuickRestartPressed()</c> plays the stage again, <c>Close()</c> leaves. A refusal (such as too little
-/// energy) comes as a message box; a champion's info overlay after a battle is closed.
+/// energy) comes as a message box; a champion's info overlay after a battle is closed. Before each battle the player's
+/// resources are checked against the battle's price (team selection's <c>StartPrice</c>, read once per stage, and
+/// <c>Account.IsEnough</c>): a player out of energy stops the stage cleanly instead of a battle failing to start.
 /// </para>
 /// <para>
 /// Runs as a job. Parameters: <c>dryRun</c>, <c>maxFights</c> (default 20); <c>preview</c> with <c>dryRun</c> shows the
@@ -485,6 +487,8 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         var winsWithoutProgress = 0;
         string? lastProgress = null;
         double? keysBeforeWin = null;
+        // What one battle costs, read once from the open team selection (later battles restart from the result screen)
+        var price = await OnMainThread(StartPrice, token);
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -533,6 +537,13 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             if (defeats >= StageLadder.DefeatsAllowed(stage.Easier != null, MaxDefeats))
             {
                 return new StageStop(defeats == 1 ? "lost a fight" : $"lost {defeats} fights", Lost: true);
+            }
+
+            // Out of energy (or keys) is where the Chore stops, not a battle that fails to start
+            if (price != null
+                && StartPriceCheck.StopReason(await OnMainThread(() => CanPay(price), token), ResourcesPrice.Describe(price)) is { } broke)
+            {
+                return new StageStop(broke);
             }
 
             var keysBeforeFight = SpendsKeys ? await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) : 0;
@@ -839,6 +850,37 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         finally
         {
             await Leave();
+        }
+    }
+
+    /// <summary>
+    /// The price of a battle on the stage whose team selection is open (<c>StartPrice</c>, energy for Campaign,
+    /// Dungeons and the like); null when it cannot be read (main thread).
+    /// </summary>
+    private object? StartPrice()
+    {
+        try
+        {
+            return Screens.Find(Screens.Active(), TeamDialogType) is { } dialog ? Get(dialog, "StartPrice") : null;
+        }
+        catch (Exception ex)
+        {
+            Log($"could not read the battle's price: {ex.GetBaseException().Message.Split('\n')[0]}");
+            return null;
+        }
+    }
+
+    /// <summary>Whether the player has <paramref name="price"/>; null when the game could not tell (main thread).</summary>
+    private bool? CanPay(object price)
+    {
+        try
+        {
+            return Convert.ToBoolean(Call(GetRequired(GameAccess.GetUserWrapper()!, "Account"), "IsEnough", price));
+        }
+        catch (Exception ex)
+        {
+            Log($"could not tell whether the battle's price can be paid: {ex.GetBaseException().Message.Split('\n')[0]}");
+            return null;
         }
     }
 

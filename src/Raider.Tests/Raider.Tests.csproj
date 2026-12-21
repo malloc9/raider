@@ -20,6 +20,7 @@
     <Compile Include="..\Raider.Plugin\Chores\StageLadder.cs" Link="Plugin\StageLadder.cs" />
     <Compile Include="..\Raider.Plugin\Chores\TimeLeft.cs" Link="Plugin\TimeLeft.cs" />
     <Compile Include="..\Raider.Plugin\Chores\GiveUpStep.cs" Link="Plugin\GiveUpStep.cs" />
+    <Compile Include="..\Raider.Plugin\Chores\StartPriceCheck.cs" Link="Plugin\StartPriceCheck.cs" />
     <Compile Include="..\Raider.Desktop\ViewModels\RunSummary.cs" Link="Desktop\RunSummary.cs" />
   </ItemGroup>
 
