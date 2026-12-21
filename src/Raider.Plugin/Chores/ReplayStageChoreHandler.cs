@@ -556,8 +556,9 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             report(new { stage = stage.ToString(), result = fight.Result });
             if (fight.Result == TooStrong)
             {
-                // Replaying would only run into the time limit again
-                return new StageStop($"too strong for now (the battle was still going after {BattleWait.TotalMinutes:0} minutes and was given up)");
+                // Replaying would only run into the time limit again; a lower stage, if any, comes next (see StageLadder)
+                return new StageStop($"too strong for now (the battle was still going after {BattleWait.TotalMinutes:0} minutes and was given up)",
+                    Lost: true);
             }
 
             if (fight.Result != "Victory")
