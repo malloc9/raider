@@ -108,15 +108,22 @@ public sealed class PluginGamePort : IGamePort
 
             // Extract gems collected from Data if present
             int gemsCollected = 0;
-            if (result.Data is JsonElement jsonElement)
+            TimeSpan? comeBackIn = null;
+            if (result.Data is JsonElement { ValueKind: JsonValueKind.Object } jsonElement)
             {
                 if (jsonElement.TryGetProperty("gemsCollected", out var gemsProp) && gemsProp.ValueKind == JsonValueKind.Number)
                 {
                     gemsCollected = gemsProp.GetInt32();
                 }
+
+                if (jsonElement.TryGetProperty("comeBackInSeconds", out var comeBack)
+                    && comeBack.ValueKind == JsonValueKind.Number && comeBack.TryGetDouble(out var seconds) && seconds >= 0)
+                {
+                    comeBackIn = TimeSpan.FromSeconds(seconds);
+                }
             }
 
-            return new ChoreExecutionResult(result.Success, result.ErrorMessage, gemsCollected, result.Data);
+            return new ChoreExecutionResult(result.Success, result.ErrorMessage, gemsCollected, result.Data, comeBackIn);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

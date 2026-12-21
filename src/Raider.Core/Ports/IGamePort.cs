@@ -52,9 +52,12 @@ public sealed record InstanceStatus(
 /// <summary>
 /// Result of executing a chore through the game port.
 /// </summary>
+/// <param name="ComeBackIn">The Chore has more to do after this long (such as Tag Team Arena's next free refresh): the
+/// Run does its other Chores meanwhile, then runs it again.</param>
 public sealed record ChoreExecutionResult(
     bool Success,
     string? ErrorMessage = null,
     int GemsCollected = 0,
-    object? Data = null
+    object? Data = null,
+    TimeSpan? ComeBackIn = null
 );
