@@ -368,53 +368,74 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             return new ChoreHandlerResult(false, $"Raid is in a battle; {ChoreName} only starts from outside one");
         }
 
-        foreach (var stage in stages)
+        var outOfFights = false;
+        foreach (var top in stages)
         {
-            token.ThrowIfCancellationRequested();
-            if (fights.Count >= maxFights)
+            // A lost fight on a stage with an easier one moves down to it (see StageLadder)
+            for (StageInfo? stage = top; stage != null && !outOfFights;)
             {
-                // the stage that used the last fight already says so
-                var allowed = $"fought the {maxFights} fight(s) allowed";
-                if (!stops.Any(s => s.EndsWith(allowed)))
+                token.ThrowIfCancellationRequested();
+                if (fights.Count >= maxFights)
                 {
-                    stops.Add(allowed);
+                    // the stage that used the last fight already says so
+                    var allowed = $"fought the {maxFights} fight(s) allowed";
+                    if (!stops.Any(s => s.EndsWith(allowed)))
+                    {
+                        stops.Add(allowed);
+                    }
+
+                    outOfFights = true;
+                    break;
                 }
 
+                // A key-spending Chore checks the stage's keys first: an earlier stage may have used keys it shares
+                var current = stage;
+                if (SpendsKeys && await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, current), token) < 1)
+                {
+                    break;
+                }
+
+                var opened = await OpenTeamSelection(stage, token);
+                if (opened != null)
+                {
+                    if (!SpendsKeys)
+                    {
+                        return new ChoreHandlerResult(false, opened, new { stage = stage.ToString() });
+                    }
+
+                    problems.Add($"{stage}: {opened}");
+                    await Leave();
+                    break;
+                }
+
+                var stop = await FightStage(stage, fights, maxFights, report, token);
+                if (stop.Failure != null)
+                {
+                    return stop.Failure;
+                }
+
+                if (stop.Problem != null)
+                {
+                    problems.Add($"{stage}: {stop.Problem}");
+                }
+
+                var next = stop.Lost ? stage.Easier : null;
+                stops.Add(SpendsKeys
+                    ? $"{stage}: {stop.Reason}{(next != null ? $", dropping to {next}" : "")}"
+                    : stop.Reason);
+                if (next != null)
+                {
+                    Log($"lost on {stage}; dropping to {next}");
+                }
+
+                await Leave();
+                stage = next;
+            }
+
+            if (outOfFights)
+            {
                 break;
             }
-
-            // A key-spending Chore checks the stage's keys first: an earlier stage may have used keys it shares
-            if (SpendsKeys && await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) < 1)
-            {
-                continue;
-            }
-
-            var opened = await OpenTeamSelection(stage, token);
-            if (opened != null)
-            {
-                if (!SpendsKeys)
-                {
-                    return new ChoreHandlerResult(false, opened, new { stage = stage.ToString() });
-                }
-
-                problems.Add($"{stage}: {opened}");
-                await Leave();
-                continue;
-            }
-
-            var stop = await FightStage(stage, fights, maxFights, report, token);
-            if (stop.Failure != null)
-            {
-                return stop.Failure;
-            }
-
-            if (stop.Problem != null)
-            {
-                problems.Add($"{stage}: {stop.Problem}");
-            }
-
-            stops.Add(SpendsKeys ? $"{stage}: {stop.Reason}" : stop.Reason);
-            await Leave();
         }
 
         var stopReason = stops.Count == 0 ? "no stage had keys left" : string.Join("; ", stops);
@@ -498,9 +519,9 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
                 return new StageStop($"fought the {maxFights} fight(s) allowed");
             }
 
-            if (defeats >= MaxDefeats)
+            if (defeats >= StageLadder.DefeatsAllowed(stage.Easier != null, MaxDefeats))
             {
-                return new StageStop($"lost {defeats} fights");
+                return new StageStop(defeats == 1 ? "lost a fight" : $"lost {defeats} fights", Lost: true);
             }
 
             var keysBeforeFight = SpendsKeys ? await OnMainThread(() => KeysLeft(GameAccess.GetUserWrapper()!, stage), token) : 0;
@@ -914,11 +935,18 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         /// </summary>
         public int? MaxChampions { get; init; }
 
+        /// <summary>
+        /// A lower beaten stage that spends the same keys, to drop to after a lost fight here; null to keep to this
+        /// stage (up to <see cref="MaxDefeats"/> lost fights). See <see cref="StageLadder"/>.
+        /// </summary>
+        public StageInfo? Easier { get; init; }
+
         public override string ToString() => $"{Place}-{Number}";
     }
 
     private sealed record Fight(string? Result, string? Problem);
 
-    /// <summary>Why one stage stopped; <c>Problem</c> when it could not be fought at all, <c>Failure</c> to end the Chore.</summary>
-    private sealed record StageStop(string Reason, string? Problem = null, ChoreHandlerResult? Failure = null);
+    /// <summary>Why one stage stopped; <c>Problem</c> when it could not be fought at all, <c>Failure</c> to end the Chore;
+    /// <c>Lost</c> when it stopped on lost fights.</summary>
+    private sealed record StageStop(string Reason, string? Problem = null, ChoreHandlerResult? Failure = null, bool Lost = false);
 }
