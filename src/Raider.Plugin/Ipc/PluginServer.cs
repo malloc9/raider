@@ -16,6 +16,8 @@ public sealed class PluginServer
 {
     private const int MaxBindAttempts = 10;
 
+    private static readonly string PluginBuild = typeof(PluginServer).Assembly.ManifestModule.ModuleVersionId.ToString();
+
     private readonly string _token;
     private readonly ManualLogSource _log;
     private readonly Func<HttpListenerContext, Task> _handleOtherRequest;
@@ -207,6 +209,9 @@ public sealed class PluginServer
             isInGame = userId != null,
             gameBuild = GameAccess.GetGameBuild(),
             pluginVersion = PluginInfo.PLUGIN_VERSION,
+            // This build's module version id: Raider compares it with the build it ships to spot a game still running
+            // an older plugin (the game loads the plugin only when it starts)
+            pluginBuild = PluginBuild,
             // Who is logged in to this Instance; Raider keys Accounts by this id
             userId = userId?.ToString(),
             playerName

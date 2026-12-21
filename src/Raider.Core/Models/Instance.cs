@@ -6,6 +6,8 @@ namespace Raider.Core.Models;
 /// <param name="GameUserId">Raid's user id of the player logged in to this Instance; null when nobody is logged in
 /// or the plugin can't be reached.</param>
 /// <param name="PlayerName">That player's in-game name, when the plugin could read it.</param>
+/// <param name="RunsOutdatedPlugin">The game answered with an older plugin build than the one Raider ships, so it runs
+/// without Raider's latest fixes until it is restarted.</param>
 public sealed record Instance(
     string Id,
     int ProcessId,
@@ -17,7 +19,8 @@ public sealed record Instance(
     RunStatus? LastRunStatus,
     string? LastRunMessage,
     string? GameUserId = null,
-    string? PlayerName = null);
+    string? PlayerName = null,
+    bool RunsOutdatedPlugin = false);
 
 /// <summary>
 /// Current state of an Instance.
