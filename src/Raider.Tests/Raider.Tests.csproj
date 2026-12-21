@@ -17,6 +17,7 @@
     <Compile Include="..\Raider.Plugin\Chores\ClaimPlanner.cs" Link="Plugin\ClaimPlanner.cs" />
     <Compile Include="..\Raider.Plugin\Chores\MissionGoals.cs" Link="Plugin\MissionGoals.cs" />
     <Compile Include="..\Raider.Plugin\Chores\ArtifactUpgradePlanner.cs" Link="Plugin\ArtifactUpgradePlanner.cs" />
+    <Compile Include="..\Raider.Plugin\Chores\StageLadder.cs" Link="Plugin\StageLadder.cs" />
     <Compile Include="..\Raider.Desktop\ViewModels\RunSummary.cs" Link="Desktop\RunSummary.cs" />
   </ItemGroup>
 
