@@ -31,4 +31,10 @@ public interface IPluginInstallerService
     /// Gets the token for an existing installation, or generates a new one.
     /// </summary>
     Task<string> GetOrCreateTokenAsync(GameInstallation gameInstallation, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Puts the plugin build Raider ships into an installed game folder when the one there differs, so the game's next
+    /// start loads it. Returns whether it was replaced; does nothing where the plugin is not installed.
+    /// </summary>
+    bool RefreshPlugin(GameInstallation gameInstallation);
 }
