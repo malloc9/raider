@@ -54,6 +54,40 @@ public sealed class PluginInstallerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task GameUpdateWipe_LeavesEmptyFolders_AndCountsAsNotInstalled()
+    {
+        await _service.InstallAsync(_installation, "token-123");
+
+        // What a Plarium Play update leaves: every file it doesn't ship is gone, the folders stay
+        foreach (var file in Directory.EnumerateFiles(_gamePath, "*", SearchOption.AllDirectories)
+                     .Where(f => !f.EndsWith("Raid.exe")))
+            File.Delete(file);
+
+        (await _service.GetInstallStateAsync(_installation)).Should().Be(PluginInstallState.NotInstalled);
+        (await _service.InstallAsync(_installation, "token-456")).Success.Should().BeTrue();
+        (await _service.GetInstallStateAsync(_installation)).Should().Be(PluginInstallState.Installed);
+    }
+
+    [Fact]
+    public void RefreshPlugin_WhileTheGameHasItLoaded_SetsTheLoadedOneAside()
+    {
+        // Two real assemblies stand for two plugin builds
+        File.Copy(typeof(PluginBuildId).Assembly.Location, _pluginDll, overwrite: true);
+        var installed = Path.Combine(_gamePath, "BepInEx", "plugins", "Raider.Plugin.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        File.Copy(typeof(FactAttribute).Assembly.Location, installed);
+
+        // Like a running game: open, renamable, not overwritable
+        using (new FileStream(installed, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            _service.RefreshPlugin(_installation).Should().BeTrue();
+        }
+
+        PluginBuildId.Of(installed).Should().Be(PluginBuildId.Of(_pluginDll));
+        File.Exists(installed + ".old-locked").Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Install_WritesTokenWhereThePluginReadsIt()
     {
         await _service.InstallAsync(_installation, "token-123");
