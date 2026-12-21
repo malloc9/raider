@@ -86,6 +86,17 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan StepWait = TimeSpan.FromSeconds(20);
     private const string HeroIntroType = "Client.ViewModel.Contextes.HeroTypeInfoOverlayContext";
+    private const string PauseDialogType = "Client.ViewModel.Contextes.BattlePauseDialogContext";
+    private static readonly TimeSpan GiveUpWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>A fight given up because it was still going at the time limit: the team is too strong for now.</summary>
+    private const string TooStrong = "TooStrong";
+
+    /// <summary>
+    /// Give up a battle still going after the time limit, as too strong for the team, and go on with the next stage;
+    /// otherwise the Chore stops on it (and leaves it running).
+    /// </summary>
+    protected virtual bool GivesUpSlowBattles => false;
 
     public async Task<ChoreHandlerResult> ExecuteAsync(Dictionary<string, object>? parameters)
     {
@@ -543,6 +554,13 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             fought++;
             fights.Add((stage, fight));
             report(new { stage = stage.ToString(), result = fight.Result });
+            if (fight.Result == TooStrong)
+            {
+                // Replaying would only run into the time limit again; a lower stage, if any, comes next (see StageLadder)
+                return new StageStop($"too strong for now (the battle was still going after {BattleWait.TotalMinutes:0} minutes and was given up)",
+                    Lost: true);
+            }
+
             if (fight.Result != "Victory")
             {
                 defeats++;
@@ -704,7 +722,22 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
             }
         }
 
-        if (resultDialog == null)
+        var endedMeanwhile = false;
+        if (resultDialog == null && GivesUpSlowBattles)
+        {
+            Log($"the battle on {stage} is still going after {BattleWait.TotalMinutes:0} minutes; giving it up");
+            var givenUp = await GiveUp(token);
+            if (givenUp == true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), token);
+                return new Fight(TooStrong, null);
+            }
+
+            // It ended by itself meanwhile: its own result counts
+            endedMeanwhile = givenUp == false;
+        }
+
+        if (resultDialog == null && !endedMeanwhile)
         {
             var screens = await OnMainThread(() => string.Join(", ", Screens.Active()
                 .Select(v => v.ContextType[(v.ContextType.LastIndexOf('.') + 1)..])
@@ -807,6 +840,54 @@ internal abstract class ReplayStageChoreHandler : IChoreHandler
         {
             await Leave();
         }
+    }
+
+    /// <summary>
+    /// Gives up the running battle the way the player would: the battle screen's pause button, then the pause dialog's
+    /// give-up (<c>CancelBattle()</c>, what its confirmation runs). True once it is given up and over; false when it
+    /// ended by itself before it could be; null when it could not be given up.
+    /// </summary>
+    private async Task<bool?> GiveUp(CancellationToken token)
+    {
+        var deadline = DateTime.UtcNow + GiveUpWait;
+        var gaveUp = false;
+        DateTime? pausedAt = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            token.ThrowIfCancellationRequested();
+            var ended = await OnMainThread(() =>
+            {
+                var open = Screens.Active();
+                var hud = Screens.Find(open, BattleHudType);
+                var pause = Screens.Find(open, PauseDialogType);
+                var result = Screens.Find(open, ResultDialogType);
+                switch (GiveUpStep.Next(hud != null, pause != null, result != null, gaveUp, DateTime.UtcNow - pausedAt))
+                {
+                    case GiveUpStep.Step.Ended:
+                        return true;
+                    case GiveUpStep.Step.GiveUp:
+                        Call(pause!, "CancelBattle");
+                        Log("gave the battle up");
+                        gaveUp = true;
+                        break;
+                    case GiveUpStep.Step.Pause:
+                        Call(hud!, "OnPauseClick");
+                        pausedAt = DateTime.UtcNow;
+                        break;
+                }
+
+                return false;
+            });
+            if (ended)
+            {
+                return gaveUp;
+            }
+
+            await Task.Delay(Poll, token);
+        }
+
+        Log("the battle could not be given up");
+        return null;
     }
 
     /// <summary>Closes the result screen or team selection, whichever is open.</summary>
