@@ -33,6 +33,7 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
     private const string BetweenRoundsType = "Client.ViewModel.Contextes.BattleResultBetweenRoundsArena3x3Context";
     private const string ResultType = "Client.ViewModel.Contextes.BattleFinishArena3x3Dialog.BattleFinishArena3x3DialogContext";
     private const string RewardType = "Client.ViewModel.Contextes.BattleFinishArena3x3Dialog.BattleFinishArena3x3RewardDialogContext";
+    private const string RoundRowType = "Client.ViewModel.Contextes.BattleFinishArena3x3Dialog.Arena3x3RoundViewResult";
     private const string MessageBoxType = Screens.MessageBoxType;
     private const string FreeRefresh = "Client.Model.Gameplay.Battle.Commands.FreeRefreshArena3x3OpponentsCmd";
 
@@ -293,6 +294,8 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
         var deadline = DateTime.UtcNow + BattleWait;
         var finished = false;
         string? refused = null;
+        // Each round's result as the screen between rounds shows it (not after the last round, nor in a quick battle)
+        var betweenRounds = new Dictionary<int, string>();
         while (DateTime.UtcNow < deadline)
         {
             token.ThrowIfCancellationRequested();
@@ -302,6 +305,11 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
                 if (Screens.Find(open, ResultType) != null || Screens.Find(open, RewardType) != null)
                 {
                     return true;
+                }
+
+                if (Screens.Find(open, BetweenRoundsType) is { } between)
+                {
+                    ReadBetweenRounds(between, betweenRounds);
                 }
 
                 // The game refused the fight with a message (such as "opponent already defeated", when its saved
@@ -350,14 +358,21 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
 
         await Task.Delay(TimeSpan.FromSeconds(3), token);
         var result = await MainThread.RunAsync(ReadResult);
+        var summaryRounds = new Dictionary<int, string>();
 
-        // Close the summary and the rewards dialog (they have no Continue of their own) until the list is back
+        // Close the summary and the rewards dialog (they have no Continue of their own) until the list is back. The
+        // rewards dialog can cover the summary: its rounds are read whenever it shows, before anything is closed
         var closeDeadline = DateTime.UtcNow + ScreenWait;
         while (DateTime.UtcNow < closeDeadline)
         {
             var stillOpen = await MainThread.RunAsync(() =>
             {
                 var open = Screens.Active();
+                if (summaryRounds.Count == 0)
+                {
+                    ReadSummaryRounds(open, summaryRounds);
+                }
+
                 var dialog = Screens.Find(open, ResultType) ?? Screens.Find(open, RewardType);
                 if (dialog == null)
                 {
@@ -375,37 +390,81 @@ internal sealed class PlayTagTeamArenaChoreHandler : IChoreHandler
             await Task.Delay(TimeSpan.FromSeconds(3), token);
         }
 
-        var fight = new Fight(opponentName, result.overall, result.rounds, decision.Ours!, decision.Theirs!);
+        var fight = new Fight(opponentName, result, TagTeamRounds.Combine(summaryRounds, betweenRounds), decision.Ours!, decision.Theirs!);
         return await WaitFor(ListType, ScreenWait, token, requireUnblocked: true) == null
             ? new FightFailed(opponentName, $"did not get back to the opponent list after the fight ({fight.Result})")
             : fight;
     }
 
-    /// <summary>The fight's result from the summary dialog (or the rewards dialog when only that one is open).</summary>
-    private static (string overall, List<string> rounds) ReadResult()
+    /// <summary>The fight's overall result from the summary dialog (or the rewards dialog when only that one is open).</summary>
+    private static string ReadResult()
     {
         var open = Screens.Active();
         if (Screens.Find(open, ResultType) is { } summary)
         {
-            var rounds = Items(Get(summary, "_rounds"))
-                .Select(r => Convert.ToInt32(Screens.Value(AsRealType(r), "_battleResultType")) switch
-                {
-                    1 => "Victory",
-                    2 => "Defeat",
-                    3 => "Draw",
-                    var other => $"Unknown({other})"
-                })
-                .ToList();
-            var lost = Convert.ToBoolean(Get(summary, "SummaryPlayerLost"));
-            return (lost ? "Defeat" : "Victory", rounds);
+            return Convert.ToBoolean(Get(summary, "SummaryPlayerLost")) ? "Defeat" : "Victory";
         }
 
         if (Screens.Find(open, RewardType) is { } reward)
         {
-            return (Convert.ToBoolean(Screens.Value(reward, "_isBattleWon")) ? "Victory" : "Defeat", new List<string>());
+            return Convert.ToBoolean(Screens.Value(reward, "_isBattleWon")) ? "Victory" : "Defeat";
         }
 
-        return ("Unknown", new List<string>());
+        return "Unknown";
+    }
+
+    /// <summary>
+    /// The rounds the summary shows (main thread): its round rows (<c>Arena3x3RoundViewResult</c>, <c>_round</c> and
+    /// <c>_battleResultType</c>), open as views of their own or held in its <c>_rounds</c>. Nothing while the summary is
+    /// not open.
+    /// </summary>
+    private static void ReadSummaryRounds(List<Screens.OpenView> open, Dictionary<int, string> rounds)
+    {
+        if (Screens.Find(open, ResultType) is not { } summary)
+        {
+            return;
+        }
+
+        var rows = open.Where(v => v.ContextType == RoundRowType).Select(v => v.Context).ToList();
+        if (rows.Count == 0)
+        {
+            rows = Items(Screens.Value(summary, "_rounds") ?? Get(summary, "_rounds")).Select(AsRealType).ToList();
+        }
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            try
+            {
+                var type = Screens.Value(rows[i], "_battleResultType");
+                if (type == null)
+                {
+                    continue;
+                }
+
+                var round = Screens.Value(rows[i], "_round") is { } number ? Convert.ToInt32(number) : i;
+                rounds[round] = TagTeamRounds.ResultName(Convert.ToInt32(type));
+            }
+            catch (Exception ex)
+            {
+                RaiderPlugin.Log.LogDebug($"{ChoreName}: could not read a round of the summary: {ex.GetBaseException().Message}");
+            }
+        }
+    }
+
+    /// <summary>The round the screen between rounds shows (<c>_round</c>, <c>_isVictory</c>) (main thread).</summary>
+    private static void ReadBetweenRounds(object between, Dictionary<int, string> rounds)
+    {
+        try
+        {
+            if (Screens.Value(between, "_round") is { } round && Screens.Value(between, "_isVictory") is { } won)
+            {
+                rounds[Convert.ToInt32(round)] = Convert.ToBoolean(won) ? "Victory" : "Defeat";
+            }
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogDebug($"{ChoreName}: could not read the round between rounds: {ex.GetBaseException().Message}");
+        }
     }
 
     /// <summary>Each squad's team power, in team order (squad <c>_index</c>).</summary>
