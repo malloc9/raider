@@ -18,6 +18,8 @@ public sealed class RaiderPlugin : BasePlugin
 {
     /// <summary>Plugin-wide logger, set in <see cref="Load"/>.</summary>
     internal static new ManualLogSource Log { get; private set; } = null!;
+    /// <summary>The latest lines written to <see cref="Log"/>, for failure snapshots.</summary>
+    internal static RecentLog RecentLog { get; } = new();
     internal static RaiderPlugin Instance { get; private set; } = null!;
     internal ChoreExecutor ChoreExecutor { get; private set; } = null!;
     internal PluginServer Server { get; private set; } = null!;
@@ -28,6 +30,7 @@ public sealed class RaiderPlugin : BasePlugin
     public override void Load()
     {
         Log = base.Log;
+        Log.LogEvent += (_, e) => RecentLog.Add(DateTimeOffset.UtcNow, e.Level.ToString(), e.Data?.ToString());
         Instance = this;
 
         // BepInEx/config/com.malloc9.raider.cfg, written by the desktop app's installer

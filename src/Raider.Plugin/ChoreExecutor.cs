@@ -109,13 +109,26 @@ internal sealed class ChoreExecutor
 
     private async Task HandleGetGameStateAsync(HttpListenerResponse response)
     {
+        // A frozen game still gets an answer, without what only its main thread can tell
+        Dictionary<string, double>? resources = null;
+        List<string>? openScreens = null;
+        try
+        {
+            (resources, openScreens) = await MainThread.RunAsync(() => (Resources(), OpenScreens()));
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning($"Could not read the game state: {ex.GetBaseException().Message}");
+        }
+
         // PluginGamePort reads the response body as the raw game-state JSON
         var state = new
         {
             isInGame = GameAccess.IsInGame(),
             gameBuild = GameAccess.GetGameBuild(),
             timestamp = DateTimeOffset.UtcNow.ToString("O"),
-            resources = await MainThread.RunAsync(Resources)
+            resources,
+            openScreens
         };
         await WriteResponseAsync(response, 200, state);
     }
@@ -153,6 +166,23 @@ internal sealed class ChoreExecutor
         }
     }
 
+    /// <summary>
+    /// The class name of every open screen's context (main thread), to show in a failure snapshot what was in the way;
+    /// null when they can't be read.
+    /// </summary>
+    private static List<string>? OpenScreens()
+    {
+        try
+        {
+            return Screens.Active().Select(v => v.ContextType).Distinct().ToList();
+        }
+        catch (Exception ex)
+        {
+            RaiderPlugin.Log.LogWarning($"Could not read the open screens: {ex.GetBaseException().Message}");
+            return null;
+        }
+    }
+
     private async Task HandleGetPluginVersionAsync(HttpListenerResponse response)
     {
         await WriteResponseAsync(response, 200, new { version = PluginInfo.PLUGIN_VERSION });
@@ -166,8 +196,7 @@ internal sealed class ChoreExecutor
             maxLines = parsed;
         }
 
-        // Return recent log entries (simplified for now)
-        var log = $"[Plugin] Log excerpt requested ({maxLines} lines)\n[Plugin] Plugin version: {PluginInfo.PLUGIN_VERSION}\n[Plugin] Game build: {GameAccess.GetGameBuild()}\n[Plugin] In-game: {GameAccess.IsInGame()}";
+        var log = RaiderPlugin.RecentLog.Latest(maxLines);
         await WriteResponseAsync(response, 200, new { log });
     }
 
